@@ -1,0 +1,3 @@
+import fs from 'node:fs'; import { IMG } from './lib.mjs'; const out = 'D:/Dev/_tools/tmp/preview/'; fs.mkdirSync(out, { recursive: true });
+for (const [n, id] of Object.entries(IMG)) { const f = [`art/${n}-c.jpg`, `art/${n}.jpg`].find((x) => fs.existsSync(x)); fs.copyFileSync(f, `${out}${id}.jpg`); }
+for (const f of fs.readdirSync('project').filter((x) => x.endsWith('.dc.html'))) { const s = fs.readFileSync(`project/${f}`, 'utf8'); if (/\{\{|undefined|NaN/.test(s)) console.log('CHECK', f, s.match(/.{40}(\{\{|undefined|NaN).{20}/)?.[0]); fs.writeFileSync(out + f, '<!doctype html><meta charset="utf-8">' + s.match(/<helmet>([\s\S]*?)<\/helmet>/)[1] + s.match(/<\/helmet>([\s\S]*?)<\/x-dc>/)[1].replace(/\/_blob\/([0-9a-f]+)/g, '$1.jpg')); console.log(f, s.length); }

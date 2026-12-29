@@ -14,7 +14,7 @@
  */
 
 import { el } from './dom.js';
-import { icon } from './icons.js';
+import { drawn, lineIcon } from './drawn.js';
 import { GROUP_COLOURS, groupColourHex } from '../model/layer-groups.js';
 
 /**
@@ -46,7 +46,7 @@ export function groupColourRow({ value, onPick }) {
 }
 
 /**
- * Gives a row its group's colour as `--group-colour`, which shell.css paints
+ * Gives a row its group's colour as `--group-colour`, which ui.css paints
  * into the row's eye column -- Photoshop's place for a layer colour -- so a
  * layer's group is visible even when the header has scrolled away. Nothing for
  * "none". (A custom property cannot go through `el`'s `style`, which is
@@ -78,7 +78,7 @@ export function groupHeaderRow(options) {
   const name = el('span', {
     class: 'layer-name',
     text: group.name,
-    title: `${group.name} — double-click to rename`,
+    title: `${group.name}: double-click to rename`,
   });
   name.addEventListener('dblclick', (event) => {
     event.stopPropagation();
@@ -127,13 +127,14 @@ export function groupHeaderRow(options) {
     },
   });
 
-  const button = (iconName, title, onClick, extra = '') =>
+  const button = (icon, title, onClick, extra = '') =>
     el(
       'button',
       {
         type: 'button',
-        class: `icon-button${extra}`,
+        class: `row-button${extra}`,
         title,
+        'aria-label': title,
         on: {
           click: (event) => {
             event.stopPropagation();
@@ -141,7 +142,7 @@ export function groupHeaderRow(options) {
           },
         },
       },
-      icon(iconName),
+      icon,
     );
 
   const node = el(
@@ -163,32 +164,31 @@ export function groupHeaderRow(options) {
     // Eye FIRST, so it sits in the same column as every layer row's eye --
     // Photoshop's layout, and what makes the column read as one strip.
     button(
-      options.anyVisible ? 'visible' : 'hidden',
+      lineIcon(options.anyVisible ? 'eye' : 'hidden'),
       options.anyVisible ? 'Hide every layer in this group' : 'Show every layer in this group',
       options.onToggleVisible,
       options.anyVisible ? ' is-on layer-eye' : ' layer-eye',
     ),
     button(
-      group.collapsed ? 'collapsed' : 'expanded',
+      lineIcon(group.collapsed ? 'right' : 'down'),
       group.collapsed ? 'Expand' : 'Collapse',
       options.onToggleCollapsed,
       ' group-twisty',
     ),
-    el('span', { class: 'group-folder', 'aria-hidden': 'true' }, icon('group')),
     chip,
     el(
       'div',
       { class: 'layer-main' },
       name,
-      el('span', { class: 'layer-meta', text: `group · ${count} layer${count === 1 ? '' : 's'}` }),
+      el('span', { class: 'layer-meta', text: `${count} layer${count === 1 ? '' : 's'}` }),
     ),
     button(
-      'isolate',
+      drawn('only'),
       options.isolated ? 'Stop isolating (I)' : 'Isolate this group: dim everything else on the canvas (I)',
       options.onIsolate,
       options.isolated ? ' is-on group-isolate' : ' group-isolate',
     ),
-    button('close', 'Ungroup — the layers stay where they are', options.onUngroup, ' group-ungroup'),
+    button(lineIcon('close'), 'Ungroup. The layers stay where they are', options.onUngroup, ' group-ungroup'),
   );
   setGroupColour(node, group.colour);
   return node;

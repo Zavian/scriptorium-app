@@ -22,7 +22,7 @@ import { allVertices, centroid } from '../model/shape.js';
 import { IMAGE_BORDER } from '../export/layer-png.js';
 import { hatchPattern, strokeTwoTone, ISOLATE_VEIL } from './overlay-style.js';
 
-const VOID_COLOUR = '#0d0e13';
+const VOID_COLOUR = '#101014';
 const GRID_COLOUR = 'rgba(255, 255, 255, 0.045)';
 const MAP_EDGE = 'rgba(0, 0, 0, 0.6)';
 
@@ -49,8 +49,8 @@ const SOURCE_HIDDEN_FILL = '#191b22';
  */
 const SHAPE_FILL = 'rgba(107, 143, 214, 0.16)';
 const SHAPE_FILL_SELECTED = 'rgba(201, 162, 39, 0.12)';
-const SHAPE_LINE = '#6b8fd6';
-const SHAPE_LINE_SELECTED = '#c9a227';
+const SHAPE_LINE = '#d9dcea';
+const SHAPE_LINE_SELECTED = '#b8a4ff';
 const DRAFT_LINE = '#5fb87a';
 const VERTEX_FILL = '#14151a';
 const HANDLE_ACTIVE = '#ffffff';
@@ -141,7 +141,7 @@ export const MIDPOINT_RADIUS = 3.5;
  * stone and a dark box on a slate roof both still have an edge.
  */
 const VERTEX_SELECTED_RADIUS = 6;
-const VERTEX_FILL_SELECTED = '#c9a227';
+const VERTEX_FILL_SELECTED = '#b8a4ff';
 const VERTEX_FILL_HOVERED = '#ffffff';
 const VERTEX_HALO = 'rgba(0, 0, 0, 0.75)';
 
@@ -768,7 +768,7 @@ function flushHeightLabels(ctx) {
   pendingLabels = [];
   if (queue.length === 0) return;
   ctx.save();
-  ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+  ctx.font = "700 12px 'Bricolage Grotesque', 'Segoe UI', sans-serif";
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const placed = [];

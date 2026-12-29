@@ -241,6 +241,12 @@ export function createStore() {
     isShapeSelected(id) {
       return selectedShapeIds.includes(id);
     },
+    get undoLabel() {
+      return undoStack.at(-1)?.label ?? null;
+    },
+    get redoLabel() {
+      return redoStack.at(-1)?.label ?? null;
+    },
     get canUndo() {
       return undoStack.length > 0;
     },
@@ -514,7 +520,7 @@ export function createStore() {
       if (parentId && !parent) return { ok: false, reason: 'That layer no longer exists.' };
       if (parentId === id) return { ok: false, reason: 'A layer cannot sit on itself.' };
       if (parentId && wouldLoop(doc.shapes, id, parentId)) {
-        return { ok: false, reason: `“${parent.name}” already sits on “${shape.name}”, directly or through others — that would be a loop.` };
+        return { ok: false, reason: `“${parent.name}” already sits on “${shape.name}”, directly or through others, so that would go round in a circle.` };
       }
       if ((shape.sitsOn ?? null) === (parentId ?? null)) return { ok: true };
       command(label, () => {

@@ -45,8 +45,12 @@
  * (D4), and batch upload to Emanuele's image host.
  */
 
-import { attachMenu } from '../ui/menu.js';
-import { keepFullTextInTitle } from '../ui/status-label.js';
+import { createFrame, createToolBar } from '../ui/frame.js';
+import { box, createSync, enable, note, setText } from '../ui/parts.js';
+import { keepLook, takeFile } from '../ui/recent.js';
+import { setRightClick } from '../ui/right-click.js';
+import { el } from '../ui/dom.js';
+import { inWords, keepFullTextInTitle } from '../ui/status-label.js';
 import { createCamera } from '../render/camera.js';
 import { createStore } from './model/store.js';
 import { polygonBounds, MIN_VERTICES } from './model/shape.js';
@@ -66,6 +70,7 @@ import {
   probeDestination,
   writeToServer,
   writeProjectToServer,
+  putOnTable,
   writeModelToServer,
   setExportRoot,
   openExportFolder,
@@ -73,11 +78,10 @@ import {
   safeSegment,
 } from './export/export-destination.js';
 import { createShapesPanel } from './ui/shapes-panel.js';
+import { dioramaMenu } from './ui/right-click.js';
 import { createShapeInspector } from './ui/shape-inspector.js';
 import { createExportPanel, destinationSummary } from './ui/export-panel.js';
-import { askChoice } from './ui/choice-dialog.js';
-import { setButtonIcon } from '../ui/icons.js';
-import { createDock } from '../ui/shell.js';
+import { askChoice } from '../ui/choice-dialog.js';
 import { groupColourHex } from '../model/layer-groups.js';
 import { edgeField, edgeFieldReady, strengthAt, inkAt, lumaAt, snapToEdge, DEFAULT_SNAP_TOLERANCE } from './detect/edge-field.js';
 import { traceRegion, tracePreview, previewPixelsReady, DEFAULT_COLOUR_TOLERANCE, DEFAULT_VERTEX_BUDGET } from './detect/region.js';
@@ -109,12 +113,34 @@ const BENCHMARK_MAP = '/reference/Fleetbreaker_Castle.jpg';
 
 const canvas = document.getElementById('canvas');
 
-// The right-hand dock: the same component as the handout editor's. See
-// ui/shell.js and CLAUDE.md decision 40.
-const dock = createDock({ root: document.getElementById('dock'), workspace: 'diorama' });
 const canvasWrap = document.getElementById('canvas-wrap');
 const ctx = canvas.getContext('2d');
-const statusLine = document.getElementById('status-line');
+
+// --- what is round the map ---------------------------------------------------------
+
+const sync = createSync();
+const appFrame = createFrame({
+  tool: 'diorama',
+  main: { id: 'tool-export-all', text: 'Export layers', icon: 'layer', title: 'See every layer as it will be saved, and save them', disabled: true },
+  menu: [
+    { id: 'tool-load-map', text: 'Load a map', line: 'fit' },
+    { id: 'tool-open-project', text: 'Open a project', line: 'open' },
+    { id: 'tool-save-project', text: 'Save the project', line: 'check', key: 'Ctrl+S', title: 'Writes the project file in its folder. It also does this by itself.' },
+    { id: 'tool-save-copy', text: 'Save a copy', line: 'down', key: 'Ctrl+Shift+S' },
+    { id: 'project-status', text: 'Show its folder', line: 'folder' },
+    null,
+    { id: 'tool-model-3d', text: 'One 3D model', line: 'more', key: 'G' },
+    { id: 'menu-benchmark', text: 'Try the example map', line: 'star' },
+  ],
+  keys: [
+    ['Tools', [['1 to 6', 'The tools, from left to right'], ['V P D I', 'Select, draw, detect, show only this'], ['H', 'Hides or shows the layer'], ['Esc', 'Stops what you are doing']]],
+    ['Drawing', [['Click', 'Places a point'], ['Enter', 'Closes the shape. So does the first point'], ['Backspace', 'Takes back the last point'], ['Ctrl, held', 'No snapping']]],
+    ['Points', [['Drag', 'Moves it, or all that are selected'], ['Click a line', 'Adds one'], ['Alt + click', 'Removes one'], ['Delete', 'Removes the one under the pointer, or all that are selected'], ['Drag over empty map', 'Selects points. Shift adds'], ['Arrow keys', 'A pixel at a time. Shift for 10']]],
+    ['Layers', [['Drag inside', 'Moves the whole layer'], ['Double-click a name', 'Renames it'], ['Drag a row', 'Moves it in the stack, or into a group'], ['Ctrl + D', 'Duplicates it'], ['Ctrl + G', 'Groups them. Ctrl + Shift + G ungroups']]],
+    ['Looking round', [['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map'], ['Z', 'Full size'], ['6', 'The stack in 3D'], ['G', 'The 3D model']]],
+    ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + S', 'Saves the project']]],
+  ],
+});
 const saveStatus = document.getElementById('save-status');
 keepFullTextInTitle(saveStatus);
 /**
@@ -201,8 +227,8 @@ async function reconcileSource() {
   const blob = sourceBlobs.get(sourceKey(descriptor));
   if (!blob) {
     setStatus(
-      `The document now expects “${descriptor.name}” at ${descriptor.width} × ${descriptor.height} px, ` +
-        'and this session no longer has those bytes. Load that image again to carry on — the layers are intact.',
+      `The layers belong to “${descriptor.name}” at ${descriptor.width} × ${descriptor.height} px, ` +
+        'and that picture is no longer at hand. Load it again to carry on. The layers are intact.',
     );
     return;
   }
@@ -379,7 +405,7 @@ function groupHexOf(shape) {
 }
 
 /** The tool mode the panels were last built for; see `frame()`. */
-let panelMode = null;
+let panelState = null;
 
 /** The last hover-ghost cost in ms. Reported by the harness; see decision 30. */
 let lastGhostMs = null;
@@ -438,7 +464,7 @@ function frame() {
   // trap the handout editor's opening zoom hit.
   if (needsInitialFit && viewport.width > 32 && source) {
     needsInitialFit = false;
-    actions.fitMap();
+    actions.fitMap({ jump: true });
   }
 
   drawView(ctx, {
@@ -474,86 +500,53 @@ function frame() {
   // mode change is a panel change. Noticed here rather than pushed from `setMode`
   // because the mode can also change from a keypress, a toolbar click, Escape and a
   // completed draft, and one check beats four call sites that have to remember.
-  if (panelMode !== tool.mode) {
-    panelMode = tool.mode;
+  if (panelState !== toolState()) {
+    panelState = toolState();
     panelsDirty = true;
   }
 
   if (panelsDirty && !tool.busy) {
     panelsDirty = false;
     shapesPanel.update();
-    inspector.update();
+    stackBox.hidden = !source;
+    sync.update();
+    if (source) appFrame.setName(source.name);
   }
 }
 
 // --- status and toolbar -----------------------------------------------------
 
+let statusTimer = 0;
+/** What just happened, for a while, over the bar of tools. */
 function setStatus(message) {
-  statusLine.textContent = message;
+  document.getElementById('status-line').textContent = message;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => (document.getElementById('status-line').textContent = ''), 8000);
 }
 
-/**
- * The last label written to each mode button.
- *
- * `updateToolbar` runs every animation frame, and rebuilding a button's children
- * sixty times a second would throw away the icon element on every frame -- which
- * among other things means the glyph can never be hovered and the layout is
- * recalculated continuously. Writing only on change is what makes an icon safe in a
- * per-frame function.
- */
-const modeButtonLabels = new Map();
-
-function modeButton(id, iconName, on, onLabel, offLabel, disabled = false) {
-  const button = document.getElementById(id);
-  if (!button) return;
-  button.classList.toggle('is-on', on);
-  button.disabled = disabled;
-  const label = on ? onLabel : offLabel;
-  if (modeButtonLabels.get(id) === label) return;
-  modeButtonLabels.set(id, label);
-  setButtonIcon(id, iconName, label);
-}
+/** What the bar and the card depend on that is not in the document. */
+const toolState = () => [tool.mode, tool.draftLength >= MIN_VERTICES, isolate, isolatedGroupId, Boolean(source)].join();
 
 function updateToolbar() {
-  document.getElementById('zoom-label').textContent = `${Math.round(camera.zoom * 100)}%`;
-  document.getElementById('tool-undo').disabled = !store.canUndo;
-  document.getElementById('tool-redo').disabled = !store.canRedo;
-  // Both mode buttons are latching, and both say so: the label changes and the
-  // `is-on` class lights the button. A modal tool with no visible mode is the
-  // classic "why is nothing happening when I click".
-  document.getElementById('tool-select').classList.toggle('is-on', tool.mode !== 'draw' && tool.mode !== 'detect');
   document.getElementById('canvas-empty').hidden = Boolean(source) || !window.diorama?.booted;
-  modeButton('tool-draw', 'draw', tool.mode === 'draw', 'Drawing… (Esc)', 'Draw shape', !source);
-  modeButton('tool-detect', 'detect', tool.mode === 'detect', 'Lasso or click (Esc)', 'Detect region', !source);
-  // The isolate button is latching like the mode buttons, and disabled rather than
-  // hidden when there is nothing selected: a control that appears and disappears is
-  // one nobody learns is there.
-  modeButton(
-    'tool-isolate',
-    'isolate',
-    isolate && Boolean(store.selectedShape),
-    'Showing only this (I)',
-    'Isolate',
-    !store.selectedShape,
-  );
-  document.getElementById('tool-close-shape').disabled = tool.mode !== 'draw' || tool.draftLength < MIN_VERTICES;
-  document.getElementById('tool-duplicate').disabled = !store.selectedShape;
-  document.getElementById('tool-export-all').disabled = store.shapes.length === 0 || !source;
-  document.getElementById('tool-save-project').disabled = !source;
-  document.getElementById('tool-preview-3d').disabled = !source;
-  document.getElementById('tool-model-3d').disabled = !source;
-  document.getElementById('tool-save-copy').disabled = !source;
+  for (const [id, off] of [
+    ['tool-save-project', !source],
+    ['tool-save-copy', !source],
+    ['tool-model-3d', !source],
+  ]) document.getElementById(id).disabled = off;
+  appFrame.setHistory(store.undoLabel, store.redoLabel);
+  enable(document.getElementById('tool-export-all'), store.shapes.length && source, source ? 'Cut a layer out of the map first' : 'Load a map first');
 }
 
 // --- actions ----------------------------------------------------------------
 
 const actions = {
   async loadBenchmarkMap() {
-    setStatus('Loading the Fleetbreaker Castle benchmark map…');
+    setStatus('Loading the example map…');
     try {
       await useSource(await loadSourceMapFromUrl(BENCHMARK_MAP, 'Fleetbreaker_Castle'));
     } catch (error) {
-      setStatus(`Could not load the benchmark map: ${error.message}`);
+      setStatus(`The example map could not be loaded: ${error.message}`);
     }
   },
 
@@ -581,21 +574,19 @@ const actions = {
     if (store.shapes.length > 0 && source) {
       const count = store.shapes.length;
       const answer = await askChoice({
-        host: document.body,
         title: `You have ${count} layer${count === 1 ? '' : 's'} on this map`,
         message: `Opening “${file.name}”. What should happen to them?`,
         choices: [
           {
             id: 'replace',
-            label: 'Replace the image, keep the layers',
-            hint: 'For a re-exported version of the same map. Every polygon, name, height and ordering is kept.',
+            label: 'Change the picture, keep the layers',
+            hint: 'For a new version of the same map.',
           },
           {
             id: 'fresh',
-            label: 'Start a new project',
-            hint: `Discards all ${count}. Ctrl+Z brings them back if you change your mind.`,
+            label: 'Start again with this map',
+            hint: `Takes away all ${count}. Ctrl+Z brings them back.`,
           },
-          { id: 'cancel', label: 'Cancel', hint: 'Leave everything as it is.' },
         ],
       });
       if (answer === null || answer.choice === 'cancel') {
@@ -659,27 +650,22 @@ const actions = {
       const distorts = Math.abs(previousRatio - nextRatio) / previousRatio > 0.01;
       const factor = `${(next.width / source.width).toFixed(3)}× across, ${(next.height / source.height).toFixed(3)}× down`;
       const answer = await askChoice({
-        host: document.body,
-        title: 'The new image is a different size',
+        title: 'The new picture is another size',
         message: [
-          `${source.width} × ${source.height} → ${next.width} × ${next.height} px. ` +
-            'Every vertex is a pixel of the map, so those coordinates now mean something else.',
-          distorts
-            ? `The shape of the image has changed too (${factor}), so scaling will stretch your polygons as well as move them.`
-            : `Scaling multiplies every vertex by ${factor}.`,
+          `It was ${source.width} × ${source.height} and is now ${next.width} × ${next.height}.`,
+          distorts ? `Its shape changed too (${factor}), so fitting the layers to it stretches them.` : '',
         ],
         choices: [
           {
             id: 'scale',
             label: 'Scale the layers to fit',
-            hint: 'Right when this is the same map re-exported at a different resolution — every polygon lands back on the art it was traced from.',
+            hint: 'For the same map, larger or smaller.',
           },
           {
             id: 'keep',
-            label: 'Keep the pixel coordinates',
-            hint: 'Right when the image was cropped or redrawn. Polygons stay where they are; anything past the new edge is clamped to it.',
+            label: 'Leave them where they are',
+            hint: 'For a map that was cropped or drawn again.',
           },
-          { id: 'cancel', label: 'Cancel', hint: 'Keep the current image.' },
         ],
       });
       if (answer === null || answer.choice === 'cancel') {
@@ -711,14 +697,14 @@ const actions = {
     // changed" shortcut cannot see that. See `forget` in storage/project-file.js.
     projectFile.forget();
     setStatus(
-      `Background image replaced with ${next.name} — ${next.width} × ${next.height} px. ` +
+      `The map is now ${next.name}, ${next.width} × ${next.height} px. ` +
         `${layers} layer${layers === 1 ? '' : 's'} kept` +
         (result.scaled
           ? `, scaled by ${result.scaleX.toFixed(3)} × ${result.scaleY.toFixed(3)}.`
           : sameSize
-            ? ' unchanged — the dimensions matched.'
-            : ' at their original pixel coordinates.') +
-        ' Ctrl+Z puts the old image and the old coordinates back together.',
+            ? ' where they were.'
+            : ' at the same pixels.') +
+        ' Ctrl+Z brings the old map back.',
     );
     panelsDirty = true;
     requestRender();
@@ -728,7 +714,7 @@ const actions = {
   /** Opens the file picker for a replacement image. The background row's button. */
   pickReplacementMap() {
     if (!source) {
-      setStatus('Load a map first — there is nothing to replace yet.');
+      setStatus('Load a map first.');
       return;
     }
     mapInputIntent = 'replace';
@@ -759,17 +745,12 @@ const actions = {
       vertexBudget: detectSettings.vertexBudget,
     });
     if (result.error) {
-      setStatus(`Nothing traced — ${result.error}.`);
+      setStatus(`Nothing found there: ${result.error}.`);
       return null;
     }
     const id = store.addShape(result.points, { name: nextDetectedName() });
     const megapixels = (result.pixels / 1_000_000).toFixed(2);
-    setStatus(
-      `Traced ${result.points.length} vertices from ${megapixels} Mpx ` +
-        `(${result.rawVertices} boundary pixels simplified at ε ${result.epsilon}px, ` +
-        `${detectSettings.invert ? 'inverted' : 'direct'}, tolerance ${detectSettings.colourTolerance}). ` +
-        `${Math.round(performance.now() - started)}ms. It is a normal polygon — drag its vertices to fix it.`,
-    );
+    setStatus(`Found it, with ${result.points.length} points. Drag any of them to fix it.`);
     return id;
   },
 
@@ -802,21 +783,13 @@ const actions = {
       field: edgeFieldReady(source) ? edgeField(source) : null,
     });
     if (result.error) {
-      setStatus(`Nothing traced — ${result.error}.`);
+      setStatus(`Nothing found there: ${result.error}.`);
       return null;
     }
     lastLasso = result;
     const id = store.addShape(result.points, { name: nextLassoName() });
     const megapixels = (result.pixels / 1_000_000).toFixed(2);
-    setStatus(
-      `Lassoed ${result.points.length} vertices from ${megapixels} Mpx inside the stroke ` +
-        // The slack is stated in PIXELS even though it is set as a percentage: the
-        // percentage is the control, the pixel count is what actually happened, and
-        // when a result is wrong the pixel count is the number worth knowing.
-        `(slack ${detectSettings.lassoSlackPercent}% = ${result.slack}px; ${result.snapped} of ${result.points.length} ` +
-        `points pulled onto linework, by ${result.moved.toFixed(1)}px on average). ${Math.round(result.ms)}ms. ` +
-        'Press I to see it on its own.',
-    );
+    setStatus(`Found the edge, with ${result.points.length} points. Press I to see it on its own.`);
     return id;
   },
 
@@ -835,7 +808,7 @@ const actions = {
   groupSelection() {
     const shape = store.selectedShape;
     if (!shape) {
-      setStatus('Select a layer first — it becomes the first layer of the new group.');
+      setStatus('Select the layers to group first.');
       return null;
     }
     // Every layer selected in the list (decision 44), not only the primary.
@@ -864,7 +837,7 @@ const actions = {
     // I leaves a GROUP isolate first, so the same key always gets you out.
     if (isolatedGroupId) return actions.toggleIsolateGroup(isolatedGroupId);
     if (!store.selectedShape) {
-      setStatus('Select a layer first — isolate shows one layer on its own.');
+      setStatus('Select a layer first.');
       return false;
     }
     isolate = !isolate;
@@ -905,10 +878,7 @@ const actions = {
     const ms = performance.now() - started;
     if (result.error) return null;
     lastGhostMs = ms;
-    setStatus(
-      `Click to trace this region — about ${(result.pixels / 1_000_000).toFixed(1)} Mpx, ` +
-        `${result.points.length} vertices in the preview. Ghost took ${ms.toFixed(1)}ms.`,
-    );
+    setStatus('Click to make a layer of this.');
     return { points: result.points, ms, pixels: result.pixels };
   },
 
@@ -945,17 +915,19 @@ const actions = {
     else setTimeout(build, 300);
   },
 
-  fitMap() {
+  fitMap({ jump = false } = {}) {
     if (!source) return;
-    camera.fitBounds({ x: 0, y: 0, width: source.width, height: source.height }, viewport, { padding: 32, maxZoom: 2 });
+    const go = () => camera.fitBounds({ x: 0, y: 0, width: source.width, height: source.height }, viewport, { padding: 32, maxZoom: 2 });
+    if (jump) go();
+    else camera.glide(go);
   },
 
   zoomTo100() {
-    camera.setZoomAtScreen(viewport.width / 2, viewport.height / 2, 1);
+    camera.glide(() => camera.setZoomAtScreen(viewport.width / 2, viewport.height / 2, 1));
   },
 
   zoomBy(factor) {
-    camera.zoomAtScreen(viewport.width / 2, viewport.height / 2, factor);
+    camera.glide(() => camera.zoomAtScreen(viewport.width / 2, viewport.height / 2, factor));
   },
 
   /**
@@ -976,7 +948,8 @@ const actions = {
     const shape = store.shapeById(shapeId);
     if (!shape) return;
     const bounds = polygonBounds(shape.points);
-    camera.fitBounds(bounds, viewport, { padding: 80, maxZoom: 4 });
+    // Clear of the card and the stack at the sides.
+    camera.glide(() => camera.fitBounds(bounds, viewport, { padding: 90, side: Math.min(300, viewport.width / 4), maxZoom: 4 }));
     if (store.selectedShapeId !== shapeId) store.select(shapeId, null);
   },
 
@@ -989,7 +962,7 @@ const actions = {
   duplicateSelection() {
     const shape = store.selectedShape;
     if (!shape) {
-      setStatus('Select a layer first — duplicating copies the selected one.');
+      setStatus('Select a layer first.');
       return null;
     }
     const id = store.duplicateShape(shape.id);
@@ -1146,7 +1119,7 @@ const actions = {
   async exportShape(shapeId) {
     const shape = store.shapeById(shapeId);
     if (!shape || !source) return null;
-    setStatus(`Rendering ${shape.name} at ${source.width} × ${source.height}…`);
+    setStatus(`Saving ${shape.name}…`);
     const started = performance.now();
     // A layer with holes is several files, one per hole-free piece (decision 47);
     // the units are computed against the whole stack so the cut prefers to hide
@@ -1173,13 +1146,10 @@ const actions = {
       return null;
     }
     if (units.length > 1) {
-      setStatus(`Exported ${shape.name} as ${units.length} hole-free pieces. ${elapsed}ms.`);
+      setStatus(`${shape.name} is saved, as ${units.length} pieces.`);
       return { name, stats, bytes, path: written.path ?? null, pieces: units.length };
     }
-    setStatus(
-      `Exported ${written.relative ?? name} — ${stats.width} × ${stats.height}, bleed ${stats.bleed}px, ` +
-        `edge colour sampled ${stats.sampleInset}px inside, ${stats.border}px transparent border. ${elapsed}ms.`,
-    );
+    setStatus(`${shape.name} is saved as ${written.relative ?? name}.`);
     return { name, stats, bytes, path: written.path ?? null };
   },
 
@@ -1238,7 +1208,7 @@ const actions = {
       ...exportSettings,
       shadeFor: shaderFor(store.shapes, exportSettings.shadows),
       destination: activeDestination(),
-      onProgress: ({ done, name }) => setStatus(`Exporting ${done + 1} of ${total} — ${name}…`),
+      onProgress: ({ done, name }) => setStatus(`Exporting ${done + 1} of ${total}: ${name}…`),
       // The panel is told about every layer as it is rendered and again as it
       // lands; see ui/export-panel.js for why a thumbnail is the part that matters.
       onLayer: (event) => exportPanel.reportLayer(event),
@@ -1253,11 +1223,9 @@ const actions = {
     }
     const megabytes = (result.files.reduce((sum, file) => sum + file.bytes, 0) / 1_000_000).toFixed(1);
     setStatus(
-      `Exported ${result.files.length} of ${total} layers to ${result.destination} — ${megabytes} MB, ` +
-        `each ${source.width} × ${source.height}, bleed ${exportSettings.bleed}px, edge colour ${exportSettings.sampleInset}px inside. ` +
-        `${result.ms}ms.` +
-        (result.map ? ` Plus the map with its shadows, ${result.map.name}.` : '') +
-        (result.failures.length > 0 ? ` FAILED: ${result.failures.map((entry) => entry.name).join(', ')}.` : ''),
+      `${result.files.length} of ${total} layers saved in ${result.destination}, ${megabytes} MB.` +
+        (result.map ? ` The map with its shadows is there too.` : '') +
+        (result.failures.length > 0 ? ` These failed: ${result.failures.map((entry) => entry.name).join(', ')}.` : ''),
     );
     panelsDirty = true;
     requestRender();
@@ -1275,16 +1243,25 @@ const actions = {
       }
       const written = await writeModelToServer({ project: projectName, fileName: name, blob });
       if (written.ok) setStatus(`3D model saved to ${written.path}. Import it in TTS as a Custom Object.`);
-      return written.ok ? { ok: true, where: written.path, path: written.path, bytes: written.bytes } : written;
+      return written.ok ? { ok: true, where: written.path, path: written.path, bytes: written.bytes, project: projectName, fileName: name } : written;
     } catch (error) {
       return { ok: false, error: error.message };
     }
   },
 
+  /** Saves the model and puts it on the table in TTS. */
+  async sendModel(built) {
+    const saved = await actions.saveModel(built);
+    if (!saved.ok) return saved;
+    const sent = await putOnTable(saved);
+    if (sent.ok) setStatus('The 3D model is on the table in TTS.'); // not how to import it
+    return sent;
+  },
+
   /** Opens the export dialog. The toolbar and the panel button both come here. */
   openExportPanel() {
     if (!source || store.shapes.length === 0) {
-      setStatus('Nothing to export yet — draw or detect a layer first.');
+      setStatus('Draw or detect a layer first.');
       return;
     }
     exportPanel.open();
@@ -1306,7 +1283,7 @@ const actions = {
   async saveProjectFile() {
     if (!source) return null;
     if (!destination.available) {
-      setStatus('No local server, so there is nowhere on disk to save to — downloading a copy instead.');
+      setStatus('The project folder cannot be reached, so a copy goes to your downloads.');
       return actions.saveProjectCopy();
     }
     setStatus('Writing the project file…');
@@ -1316,7 +1293,7 @@ const actions = {
       setStatus(`Could not write the project file: ${current.error ?? 'unknown reason'}`);
       return null;
     }
-    setStatus(`Project saved to ${current.path}. It carries the map inside it, so it opens anywhere.`);
+    setStatus(`Project saved to ${current.path}.`);
     return { path: current.path };
   },
 
@@ -1335,10 +1312,7 @@ const actions = {
     const blob = await bundleToFile(bundle);
     const name = projectFileName(source.name);
     downloadBlob(blob, name);
-    setStatus(
-      `Downloaded a copy as ${name} — ${(blob.size / 1_000_000).toFixed(1)} MB, including the map itself so it opens anywhere. ` +
-        'This is a snapshot; the project file in the project folder is the one that keeps itself up to date.',
-    );
+    setStatus(`Saved a copy as ${name}, ${(blob.size / 1_000_000).toFixed(1)} MB with the map in it.`);
     return { name, bytes: blob.size };
   },
 
@@ -1361,13 +1335,17 @@ const actions = {
    * keypress that repaints a frame late.
    */
   undoStep() {
+    const label = store.undoLabel;
     if (!store.undo()) return false;
+    setStatus(`Took back: ${inWords(label)}`);
     reconcileSource();
     return true;
   },
 
   redoStep() {
+    const label = store.redoLabel;
     if (!store.redo()) return false;
+    setStatus(`Did again: ${inWords(label)}`);
     reconcileSource();
     return true;
   },
@@ -1389,23 +1367,20 @@ const actions = {
    */
   async changeExportRoot(root) {
     if (!destination.available) {
-      setStatus('No local server, so exports go to your browser’s downloads folder and there is nothing to change.');
+      setStatus('The project folder cannot be reached, so exports go to your downloads.');
       return false;
     }
     let requested = root;
     if (requested === undefined) {
       const answer = await askChoice({
-        host: document.body,
-        title: 'Where should exports go?',
+        title: 'Where should layers be saved?',
         message: [
-          'A folder on this machine. Each project gets its own folder inside it, holding that map’s layer PNGs and its project file.',
-          'It has to exist already, and it cannot be a system folder or a folder containing this app — the server checks and will say so.',
+          'A folder that is already there. Every map gets a folder of its own in it.',
         ],
         field: { label: 'Folder', value: destination.root ?? '', placeholder: 'D:\\maps\\dioramas' },
         choices: [
-          { id: 'set', label: 'Use this folder', hint: 'Remembered until you change it again.' },
-          { id: 'default', label: 'Back to the default', hint: `The app’s own exports folder${destination.defaultRoot ? ` (${destination.defaultRoot})` : ''}.` },
-          { id: 'cancel', label: 'Cancel' },
+          { id: 'set', label: 'Use this folder', hint: '' },
+          { id: 'default', label: 'Back to the usual folder', hint: destination.defaultRoot ?? '' },
         ],
       });
       if (answer === null || answer.choice === 'cancel') return false;
@@ -1416,7 +1391,7 @@ const actions = {
     if (!result.ok) {
       // The server's own sentence, verbatim. It is the one place that knows why, and
       // paraphrasing it here would be a second message to keep in step.
-      setStatus(`That folder was refused — ${result.error}`);
+      setStatus(result.error);
       return false;
     }
     destination = { ...destination, root: result.root, defaultRoot: result.defaultRoot, isDefault: result.isDefault };
@@ -1427,7 +1402,7 @@ const actions = {
     exportPanel.redraw();
     panelsDirty = true;
     requestRender();
-    setStatus(`Exports and the project file now go to ${result.root}.`);
+    setStatus(`Layers and the project file now go to ${result.root}.`);
     // Written immediately, so the new folder is not empty until the next edit.
     projectFile.saveNow({ force: true });
     return true;
@@ -1443,12 +1418,12 @@ const actions = {
    */
   async openExportFolderNow() {
     if (!destination.available) {
-      setStatus('No local server — these files go to your browser’s downloads folder, which only your browser knows the path of.');
+      setStatus('The project folder cannot be reached. These files went to your downloads.');
       return false;
     }
     const result = await openExportFolder(safeSegment(projectName) === null ? null : projectName);
     if (!result.ok) {
-      setStatus(`Could not open the folder — ${result.error}`);
+      setStatus(`Could not open the folder: ${result.error}`);
       return false;
     }
     setStatus(`Opened ${result.path}.`);
@@ -1484,10 +1459,7 @@ async function useSource(next) {
   // A different project in a different folder, so the file this session has been
   // keeping current is not the one the next save should skip as unchanged.
   projectFile.forget();
-  setStatus(
-    `${next.name} — ${next.width} × ${next.height} px. ` +
-      'Press P to draw a shape by hand, or D to click a region and have it traced.',
-  );
+  setStatus(`${next.name.replaceAll('_', ' ')}, ${next.width} × ${next.height}. Draw a layer round something, or detect one.`);
   actions.warmDetection();
   requestRender();
 }
@@ -1546,16 +1518,17 @@ const tool = createPolygonTool({
   onStatus: setStatus,
 });
 
+setRightClick(dioramaMenu({ canvas, store, tool, actions, hasMap: () => Boolean(source), isolated: () => isolate, onSee: () => preview3d.open({ model: true }), onStatus: setStatus }));
+
+const stackHost = el('div', { id: 'panel-shapes', class: 'layers' });
+const stackBox = box({ place: 'panel', id: 'stack', title: 'The stack', actions: [note('Heights')], inside: stackHost });
+document.body.append(stackBox);
+
 const shapesPanel = createShapesPanel({
-  host: document.getElementById('panel-shapes'),
+  host: stackHost,
   store,
+  getSource: () => source,
   onZoomTo: (id) => actions.zoomToShape(id),
-  onDuplicate: (id) => {
-    store.select(id, null);
-    actions.duplicateSelection();
-  },
-  // The background row's two buttons. The panel renders them and knows nothing
-  // about file pickers or dimension mismatches; see its header.
   onReplaceSource: () => actions.pickReplacementMap(),
   onFitSource: () => actions.fitMap(),
   isolatedGroupId: () => isolatedGroupId,
@@ -1563,21 +1536,18 @@ const shapesPanel = createShapesPanel({
 });
 
 const inspector = createShapeInspector({
-  host: document.getElementById('panel-inspector'),
+  host: document.body,
+  sync,
   store,
+  isDrawingHole: () => Boolean(tool.drawingHoleFor),
+  onDuplicate: () => actions.duplicateSelection(),
+  onCloseShape: () => tool.closeDraft(),
+  canClose: () => tool.draftLength >= MIN_VERTICES,
   getSource: () => source,
   // The panel leads with the controls for whatever tool is active; see its header.
   getToolMode: () => tool.mode,
-  getDestinationLabel: () => destinationSummary(destination, projectName),
   getExportSettings: () => ({ ...exportSettings }),
-  setExportSettings: (patch) => {
-    exportSettings = { ...exportSettings, ...patch };
-    panelsDirty = true;
-    // Export settings are saved with the document, so changing one is worth a
-    // save -- they are a property of this decomposition, not a global preference.
-    autosave.schedule();
-    requestRender();
-  },
+  setExportSettings,
   getDetectSettings: () => ({ ...detectSettings }),
   setDetectSettings: (patch) => {
     detectSettings = { ...detectSettings, ...patch };
@@ -1588,8 +1558,6 @@ const inspector = createShapeInspector({
   getTerracePlan: () => terracePlan(),
   onOpenModel: () => preview3d.open({ model: true }),
   onMakeTerraces: (options) => actions.makeTerraces(options),
-  onExport: (id) => actions.exportShape(id),
-  onExportAll: () => actions.openExportPanel(),
   onDrawHole: (id) => actions.drawHole(id),
   cutCandidate: () => actions.cutCandidate(),
   onCutHole: (candidate) => actions.cutHole(candidate),
@@ -1603,8 +1571,49 @@ const inspector = createShapeInspector({
  * The export dialog. Appended to the body rather than to a sidebar: it is modal
  * over the whole workspace while it runs, for the reasons in its header.
  */
+/** Export settings belong to this map, not to the app, so changing one saves the document. */
+function setExportSettings(patch) {
+  exportSettings = { ...exportSettings, ...patch };
+  panelsDirty = true;
+  autosave.schedule();
+  requestRender();
+}
+
+const tools = createToolBar({
+  watch: sync.watch,
+  tools: [
+    { id: 'select', icon: 'select', name: 'Select', key: 'V' },
+    { id: 'draw', icon: 'outline', name: 'Draw a layer', key: 'P' },
+    { id: 'detect', icon: 'detect', name: 'Detect', key: 'D' },
+    { id: 'isolate', icon: 'only', name: 'Show only this', key: 'I' },
+    { id: 'new-group', icon: 'group', name: 'New group', key: 'Ctrl+G' },
+    { id: 'preview-3d', icon: 'solid', name: 'See it in 3D' },
+  ],
+  isOn: (id) => (id === 'isolate' ? (isolate && Boolean(store.selectedShape)) || Boolean(isolatedGroupId) : id === (tool.mode === 'draw' || tool.mode === 'detect' ? tool.mode : 'select')),
+  isOff: (id) => !source || (id === 'isolate' && !store.selectedShape),
+  pick: pickTool,
+  hint: () => {
+    if (tool.mode === 'draw') return [tool.drawingHoleFor ? 'Cut a hole' : 'Draw a layer', 'Click round the edge. Enter, or the first point, closes it'];
+    if (tool.mode === 'detect') return ['Detect', 'Draw roughly round something, or click a flat area'];
+    return ['Select', store.selectedShape ? 'Drag a point, or click a line to add one' : 'Click a layer to change it'];
+  },
+});
+
+function pickTool(id) {
+  if (!source) return;
+  if (id === 'draw') tool.mode === 'draw' ? tool.cancelDraft() : tool.startDrawing();
+  else if (id === 'detect') tool.mode === 'detect' ? tool.cancelDraft() : tool.startDetecting();
+  else if (id === 'isolate') isolatedGroupId ? actions.toggleIsolateGroup(isolatedGroupId) : actions.toggleIsolate();
+  else if (id === 'new-group') actions.groupSelection();
+  else if (id === 'preview-3d') preview3d.open();
+  else tool.cancelDraft();
+}
+
 const exportPanel = createExportPanel({
-  host: document.body,
+  onOpenModel: () => preview3d.open({ model: true }),
+  onExportOne: (id) => actions.exportShape(id),
+  getSettings: () => exportSettings,
+  setSettings: setExportSettings,
   // UNITS (decision 47): the dialog lists what will actually be written, so a
   // layer with a courtyard shows as its pieces, each with its own thumbnail.
   getShapes: () => exportUnits(store.shapes),
@@ -1645,6 +1654,7 @@ const preview3d = createPreview3d({
     autosave.schedule();
   },
   saveModel: (built) => actions.saveModel(built),
+  sendModel: (built) => actions.sendModel(built),
 });
 
 /** The stack as one 3D model, with the settings it would be saved with (decision 59). */
@@ -1677,7 +1687,7 @@ function terracePlan() {
  */
 function armParentPick(shapeId) {
   pickingParentFor = shapeId;
-  if (shapeId) setStatus('Click the layer this one sits on — its row in Layers, or its shape on the map. Esc cancels.');
+  if (shapeId) setStatus('Click the layer this one stands on, on the map or in the stack. Esc stops');
   panelsDirty = true;
   requestRender();
 }
@@ -1693,7 +1703,7 @@ store.subscribe(({ kind } = {}) => {
       const result = store.setSitsOn(child, picked, 'pick sits on');
       setStatus(result.ok ? `“${store.shapeById(child).name}” now sits on “${parent.name}”.` : result.reason);
     } else {
-      setStatus('Picking cancelled.');
+      setStatus('Stopped picking.');
     }
     if (store.shapeById(child)) store.select(child, null);
   }
@@ -1724,7 +1734,7 @@ const autosave = createAutosave({
     saveStatus.classList.toggle('is-saving', state === 'saving');
     if (state === 'saving') saveStatus.textContent = 'Saving…';
     else if (state === 'failed') saveStatus.textContent = 'Not saved';
-    else if (state === 'saved') saveStatus.textContent = `Saved ${at.toLocaleTimeString()}`;
+    else if (state === 'saved') saveStatus.textContent = `Saved at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   },
 });
 
@@ -1746,30 +1756,13 @@ const projectFile = createProjectFileSaver({
   getProjectName: () => projectName,
   getDestination: () => destination,
   onStatus: ({ state, at, path, error }) => {
-    projectStatus.classList.toggle('is-failed', state === 'failed');
-    projectStatus.classList.toggle('is-saving', state === 'saving');
-    // Disabled when there is nothing to open, so the one control that is also a
-    // status line never offers an action it cannot perform.
+    // The file in the project's folder is a second copy, on a slower clock than "Saved" at
+    // the top left, so it has a line of its own: this one, in the menu.
     projectStatus.disabled = state === 'off';
-    if (state === 'off') {
-      projectStatus.textContent = 'No project file';
-      projectStatus.title = source
-        ? 'A project file needs the app’s own local server. Use “Save a copy…” to download one instead.'
-        : 'Load a map first.';
-    } else if (state === 'saving') {
-      projectStatus.textContent = 'Project file…';
-      projectStatus.title = 'Writing the project file';
-    } else if (state === 'failed') {
-      projectStatus.textContent = 'Project file not saved';
-      // The reason is in the tooltip rather than the label: the label has to fit in a
-      // toolbar, and a truncated reason is worse than a reason one hover away.
-      projectStatus.title = error ? `Could not write it — ${error}` : 'Could not write the project file';
-    } else if (state === 'saved') {
-      // NAMED, so it cannot be mistaken for the IndexedDB indicator beside it. "Saved
-      // 14:32" and "Project file 14:31" are two different claims and both are true.
-      projectStatus.textContent = `Project file ${at.toLocaleTimeString()}`;
-      projectStatus.title = `${path}\n\nClick to show the folder.`;
-    }
+    if (state === 'saved') setText(projectStatus, `Show its folder, saved ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    else setText(projectStatus, { off: 'No project file yet', saving: 'Saving the project…', failed: 'The project file was not saved' }[state]);
+    projectStatus.title = path ?? '';
+    if (state === 'failed') setStatus(`The project file could not be written${error ? `: ${error}` : '.'}`);
   },
 });
 
@@ -1874,11 +1867,7 @@ async function restore(bundle, from) {
     if (!camera.restore(bundle.view)) needsInitialFit = true;
 
     const count = store.shapes.length;
-    const when = bundle.savedAt ? new Date(bundle.savedAt).toLocaleString() : 'earlier';
-    setStatus(
-      `${source.name} — ${source.width} × ${source.height} px, ${count} layer${count === 1 ? '' : 's'}, ` +
-        `${from === 'file' ? 'opened from a project file' : `restored from the autosave of ${when}`}.`,
-    );
+    setStatus(`${source.name.replaceAll('_', ' ')}, ${count} layer${count === 1 ? '' : 's'}${from === 'file' ? ', opened from a project file' : ', where you left off'}.`);
     panelsDirty = true;
     actions.warmDetection();
     requestRender();
@@ -1947,7 +1936,7 @@ const SHORTCUTS = [
       if (exportPanel.close()) return;
       if (pickingParentFor) {
         armParentPick(null);
-        setStatus('Picking cancelled.');
+        setStatus('Stopped picking.');
         return;
       }
       if (isolatedGroupId) {
@@ -1969,10 +1958,9 @@ const SHORTCUTS = [
   // on screen, and they are opposites — H takes one layer away, I takes everything
   // else away.
   { key: 'i', run: () => actions.toggleIsolate() },
-  { key: '0', run: () => actions.fitMap() },
-  { key: '3', run: () => preview3d.open() },
-  { key: '4', run: () => preview3d.open({ model: true }) },
-  { key: '1', run: () => actions.zoomTo100() },
+  { key: 'Home', run: () => actions.fitMap() },
+  { key: 'g', run: () => preview3d.open({ model: true }) },
+  { key: 'z', run: () => actions.zoomTo100() },
   { key: 'ArrowLeft', run: (event) => actions.nudge(-step(event), 0) },
   { key: 'ArrowRight', run: (event) => actions.nudge(step(event), 0) },
   { key: 'ArrowUp', run: (event) => actions.nudge(0, -step(event)) },
@@ -1987,7 +1975,7 @@ function isTyping(target) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (isTyping(event.target)) return;
+  if (isTyping(event.target) || document.querySelector('.preview3d, .modal-veil, .switcher')) return;
 
   if (event.code === 'Space' && !event.repeat) {
     tool.setSpaceHeld(true);
@@ -2037,6 +2025,12 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  const byNumber = tools.byNumber(event);
+  if (byNumber) {
+    event.preventDefault();
+    pickTool(byNumber);
+    return;
+  }
   const match = SHORTCUTS.find((entry) => entry.key === event.key);
   if (!match) return;
   event.preventDefault();
@@ -2051,64 +2045,12 @@ window.addEventListener('keyup', (event) => {
 
 const wire = (id, handler) => document.getElementById(id).addEventListener('click', handler);
 
-/**
- * The icons for the buttons that live in diorama.html.
- *
- * ONE TABLE, in JS rather than in the markup, for the reason at the top of
- * `ui/icons.js`: a codepoint in HTML (`&#xe171;`) is as unreadable as the Unicode
- * glyph it replaced, and the plain-text labels in the markup are what show if this
- * module ever fails to load. The two mode buttons are NOT here -- their labels
- * change with the mode, so `modeButton()` in `updateToolbar` owns them.
- */
-for (const [id, name, label] of [
-  ['tool-load-map', 'loadMap', 'Load map…'],
-  ['tool-benchmark', 'benchmarkMap', 'Try the example map'],
-  ['menu-benchmark', 'benchmarkMap', 'Open the example map'],
-  ['empty-load', 'loadMap', 'Load map…'],
-  ['empty-open', 'openProject', 'Open project…'],
-  ['tool-select', 'select', 'Select'],
-  ['tool-close-shape', 'closeShape', 'Close shape'],
-  ['tool-duplicate', 'duplicate', 'Duplicate'],
-  ['tool-undo', 'undo', null],
-  ['tool-redo', 'redo', null],
-  ['tool-export-all', 'exportAll', 'Export all layers'],
-  // "Save project" with no ellipsis, because it no longer asks anything — it writes
-  // the file. The ellipsis moved to "Save a copy…", which opens a download.
-  ['tool-save-project', 'saveProject', 'Save project'],
-  ['tool-save-copy', 'exportAll', 'Save a copy…'],
-  ['tool-open-project', 'openProject', 'Open project…'],
-  ['tool-zoom-out', 'zoomOut', null],
-  ['tool-zoom-in', 'zoomIn', null],
-  ['tool-new-group', 'newGroup', 'New group'],
-]) {
-  setButtonIcon(id, name, label);
-}
-
-attachMenu(document.getElementById('file-menu'));
 wire('empty-load', () => document.getElementById('tool-load-map').click());
 wire('empty-open', () => actions.openProjectFile());
 wire('menu-benchmark', () => actions.loadBenchmarkMap());
-wire('tool-select', () => tool.cancelDraft());
-wire('tool-draw', () => {
-  if (tool.mode === 'draw') tool.cancelDraft();
-  else tool.startDrawing();
-});
-wire('tool-detect', () => {
-  if (tool.mode === 'detect') tool.cancelDraft();
-  else tool.startDetecting();
-});
-wire('tool-isolate', () => actions.toggleIsolate());
-wire('tool-new-group', () => actions.groupSelection());
-wire('tool-close-shape', () => tool.closeDraft());
-wire('tool-duplicate', () => actions.duplicateSelection());
 wire('tool-undo', () => actions.undoStep());
 wire('tool-redo', () => actions.redoStep());
-wire('tool-zoom-in', () => actions.zoomBy(1.2));
-wire('tool-zoom-out', () => actions.zoomBy(1 / 1.2));
-wire('tool-zoom-100', () => actions.zoomTo100());
-wire('tool-zoom-fit', () => actions.fitMap());
 wire('tool-benchmark', () => actions.loadBenchmarkMap());
-wire('tool-preview-3d', () => preview3d.open());
 wire('tool-model-3d', () => preview3d.open({ model: true }));
 wire('tool-export-all', () => actions.openExportPanel());
 wire('tool-save-project', () => actions.saveProjectFile());
@@ -2180,6 +2122,8 @@ new ResizeObserver(() => requestRender()).observe(canvasWrap);
 
 // --- boot -------------------------------------------------------------------
 
+keepLook('diorama', () => source?.image ?? null, { closer: 1.25 });
+
 /**
  * Exposed for poking at the model from the console and for
  * `server/tools/diorama-smoke.js`. Not an API -- nothing in the app reads it.
@@ -2194,7 +2138,6 @@ new ResizeObserver(() => requestRender()).observe(canvasWrap);
  * reimplementing the reorder arithmetic and testing its own copy.
  */
 window.diorama = {
-  dock,
   // Stage 6 (decision 47), for server/tools/holes-smoke.js.
   holesInfo,
   exportUnits: () => exportUnits(store.shapes),
@@ -2229,6 +2172,7 @@ window.diorama = {
   readWorkspace,
   getSource: () => source,
   getExportSettings: () => ({ ...exportSettings }),
+  setExportSettings,
   // Detection, exposed so the harness can ask the SAME field the tool snapped
   // against whether a vertex landed on an edge. A harness with its own gradient
   // implementation would be testing its own arithmetic -- the stage 1 lesson about
@@ -2336,7 +2280,7 @@ async function boot() {
   // The empty canvas says how to begin (#canvas-empty), so the status line does not.
 
   if (storageProblem()) {
-    saveStatus.textContent = 'Not saving — this browser refused storage';
+    saveStatus.textContent = 'Not saved: there is no room';
     saveStatus.classList.add('is-failed');
   } else if (!restored) {
     saveStatus.textContent = 'Saves as you work';
@@ -2347,15 +2291,11 @@ async function boot() {
   // would be indistinguishable from a feature that is silently not working, which is
   // the whole reason this one is named rather than folded into "Saved".
   projectStatus.disabled = true;
-  projectStatus.textContent = destination.available ? 'No project file yet' : 'No project file';
-  projectStatus.title = destination.available
-    ? 'The project file is written into the project’s folder, next to its exported layers. Load a map to begin.'
-    : 'A project file needs the app’s own local server. Use “Save a copy…” to download one instead.';
-  // A restored workspace already has a map, so it should be written out as soon as
-  // the destination is known rather than waiting for the first edit — otherwise
-  // reopening the app and closing it again leaves the file as of two sessions ago.
+  setText(projectStatus, 'No project file yet');
   if (restored) projectFile.saveNow({ force: true });
 
+  const given = await takeFile('diorama');
+  if (given) await (/\.json$/i.test(given.name) ? openProjectBundle(given) : actions.loadFile(given));
   window.diorama.booted = true;
   requestRender();
 }

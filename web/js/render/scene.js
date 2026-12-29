@@ -34,11 +34,11 @@ import { isTranslucent } from '../util/colour.js';
  */
 const compositor = createCompositor();
 
-const VOID_COLOUR = '#0d0e13';
-const GRID_COLOUR = 'rgba(255, 255, 255, 0.055)';
+const VOID_COLOUR = '#16130f';
+const GRID_COLOUR = 'rgba(250, 244, 232, 0.05)';
 const PAGE_EDGE = 'rgba(0, 0, 0, 0.55)';
-const LABEL_COLOUR = '#9aa0b0';
-const LABEL_ACTIVE = '#c9a227';
+const LABEL_COLOUR = '#cfc2aa';
+const LABEL_ACTIVE = '#f0b53f';
 
 /** The transparency checkerboard. Screen-space, so the squares never scale. */
 const CHECKER_LIGHT = '#8b909c';
@@ -155,7 +155,7 @@ function drawHandout(
 
   // Name plate above the sheet, in screen space so it stays readable.
   ctx.fillStyle = isActive ? LABEL_ACTIVE : LABEL_COLOUR;
-  ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+  ctx.font = "600 12px 'Bricolage Grotesque', 'Segoe UI', sans-serif";
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
   const size = `${handout.size.width}×${handout.size.height}`;

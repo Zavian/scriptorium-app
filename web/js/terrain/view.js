@@ -10,6 +10,7 @@
  * from above, a cliff has only a few pixels of art, and stretched they look smeared.
  */
 
+import { animate, isStill } from '../ui/motion.js';
 import { GAIN, GREYER, KINDS, TILE, tileOf } from './rock.js';
 
 const FIELD_OF_VIEW = 0.5;
@@ -137,6 +138,19 @@ export function createView(canvas, { onChange }) {
   let frame = null;
 
   const rise = () => (raised ? unit : 0);
+  /** Stops the glide of the camera, and the ground that is still on its way up. */
+  let stopGlide = () => {};
+  let stopGrowing = () => {};
+  /** The heights the graphics card has, which are behind the field while the ground is moving. */
+  let shown = null;
+  /** The rows that are not there yet. */
+  let growing = null;
+
+  function sendHeights({ top, bottom }) {
+    const { cols } = field;
+    use(0, gl.LINEAR);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, cols, bottom - top + 1, gl.RED, gl.FLOAT, shown.subarray(top * cols, (bottom + 1) * cols));
+  }
 
   function use(index, filter) {
     gl.activeTexture(gl.TEXTURE0 + index);
@@ -148,8 +162,26 @@ export function createView(canvas, { onChange }) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
 
+  function place(patch) {
+    Object.assign(camera, patch);
+    const long = field ? Math.max(field.map.width, field.map.height) : 1000;
+    camera.tilt = Math.min(90, Math.max(12, camera.tilt));
+    // Never inside the highest ground.
+    camera.distance = Math.min(long * 6, Math.max(long * 0.06 + (rise() * 10) / Math.sin((camera.tilt * Math.PI) / 180), camera.distance));
+    if (field) {
+      camera.x = Math.min(field.map.width, Math.max(0, camera.x));
+      camera.y = Math.min(field.map.height, Math.max(0, camera.y));
+    }
+    frame = null;
+    onChange();
+  }
+
   const view = {
     camera,
+    /** Whether the ground is still on its way up. */
+    get growing() {
+      return growing !== null;
+    },
     get raised() {
       return raised;
     },
@@ -174,6 +206,9 @@ export function createView(canvas, { onChange }) {
       use(1, gl.LINEAR_MIPMAP_LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, picture);
       gl.generateMipmap(gl.TEXTURE_2D);
+      stopGrowing();
+      growing = null;
+      shown = field.heights.slice();
       use(0, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, field.cols, field.rows, 0, gl.RED, gl.FLOAT, field.heights);
       use(3, gl.NEAREST);
@@ -203,11 +238,27 @@ export function createView(canvas, { onChange }) {
     },
 
     /** Sends the changed rows to the graphics card. */
-    updateHeights(box) {
+    updateHeights(box, { grow = false } = {}) {
       if (!box) return;
-      use(0, gl.LINEAR);
       const { cols } = field;
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, box.top, cols, box.bottom - box.top + 1, gl.RED, gl.FLOAT, field.heights.subarray(box.top * cols, (box.bottom + 1) * cols));
+      stopGrowing();
+      // What was still moving is part of this too, or it would stay where it was stopped.
+      const rows = growing ? { top: Math.min(box.top, growing.top), bottom: Math.max(box.bottom, growing.bottom) } : { top: box.top, bottom: box.bottom };
+      growing = null;
+      const [first, last] = [rows.top * cols, (rows.bottom + 1) * cols];
+      if (grow && !isStill() && shown.subarray(first, last).some((height, i) => height !== field.heights[first + i])) {
+        const from = shown.slice(first, last);
+        growing = rows;
+        stopGrowing = animate(420, (t) => {
+          for (let i = first; i < last; i += 1) shown[i] = from[i - first] + (field.heights[i] - from[i - first]) * t;
+          sendHeights(rows);
+          if (t === 1) growing = null;
+          onChange();
+        });
+      } else {
+        shown.set(field.heights.subarray(first, last), first);
+        sendHeights(rows);
+      }
       use(3, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, box.top, cols, box.bottom - box.top + 1, gl.RED, gl.UNSIGNED_BYTE, field.kinds.subarray(box.top * cols, (box.bottom + 1) * cols));
@@ -234,17 +285,22 @@ export function createView(canvas, { onChange }) {
     // --- the camera ------------------------------------------------------------
 
     look(patch) {
-      Object.assign(camera, patch);
-      const long = field ? Math.max(field.map.width, field.map.height) : 1000;
-      camera.tilt = Math.min(90, Math.max(12, camera.tilt));
-      // Never inside the highest ground.
-      camera.distance = Math.min(long * 6, Math.max(long * 0.06 + (rise() * 10) / Math.sin((camera.tilt * Math.PI) / 180), camera.distance));
-      if (field) {
-        camera.x = Math.min(field.map.width, Math.max(0, camera.x));
-        camera.y = Math.min(field.map.height, Math.max(0, camera.y));
-      }
-      frame = null;
-      onChange();
+      stopGlide();
+      place(patch);
+    },
+    /** Goes to where `change` puts the view, instead of jumping there. Any other move stops it. */
+    glide(change) {
+      stopGlide();
+      const from = { ...camera };
+      change();
+      const to = { ...camera };
+      to.turn = from.turn + ((((to.turn - from.turn) % 360) + 540) % 360) - 180;
+      const step = (t) => {
+        const now = Object.fromEntries(['x', 'y', 'tilt', 'turn'].map((key) => [key, from[key] + (to[key] - from[key]) * t]));
+        place({ ...now, distance: from.distance * (to.distance / from.distance) ** t });
+      };
+      if (!isStill()) step(0);
+      stopGlide = animate(420, step);
     },
     fit(patch = { tilt: 90, turn: 0 }) {
       const { width, height } = field.map;

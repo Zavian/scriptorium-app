@@ -9,13 +9,14 @@
 
 import { layerHandleGeometry, pageHandleGeometry, HANDLE_SIZE } from './handles.js';
 
-const SELECT_COLOUR = '#c9a227';
-const SELECT_SOFT = 'rgba(201, 162, 39, 0.5)';
+const SELECT_COLOUR = '#b5341a';
+const SELECT_SOFT = 'rgba(181, 52, 26, 0.6)';
+const SELECT_HALO = 'rgba(255, 246, 230, 0.5)';
 const LOCKED_COLOUR = 'rgba(154, 160, 176, 0.9)';
 const GUIDE_COLOUR = '#e0557a';
-const MARQUEE_FILL = 'rgba(201, 162, 39, 0.1)';
-/** Page handles: pale, not gold -- gold means "a layer is selected". */
-const PAGE_HANDLE = 'rgba(232, 233, 238, 0.85)';
+const MARQUEE_FILL = 'rgba(181, 52, 26, 0.12)';
+/** Page handles: pale, not red -- red means "a layer is selected". */
+const PAGE_HANDLE = 'rgba(250, 244, 232, 0.85)';
 
 /**
  * @param {CanvasRenderingContext2D} ctx Identity transform (screen space).
@@ -58,7 +59,6 @@ export function drawChrome(ctx, options) {
 function drawLayerBox(ctx, layer, handout, camera, { selected, single }) {
   const geometry = layerHandleGeometry(layer, handout, camera);
   ctx.save();
-  ctx.lineWidth = selected ? 1.5 : 1;
   ctx.strokeStyle = layer.locked ? LOCKED_COLOUR : selected ? SELECT_COLOUR : SELECT_SOFT;
   if (layer.locked) ctx.setLineDash([5, 4]);
 
@@ -68,6 +68,15 @@ function drawLayerBox(ctx, layer, handout, camera, { selected, single }) {
     else ctx.lineTo(point.x, point.y);
   });
   ctx.closePath();
+  // Light under red, so it also shows on dark paper.
+  const { strokeStyle } = ctx;
+  if (selected) {
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.stroke();
+  }
+  ctx.lineWidth = selected ? 2.5 : 1.5;
+  ctx.strokeStyle = strokeStyle;
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -80,7 +89,7 @@ function drawLayerBox(ctx, layer, handout, camera, { selected, single }) {
     ctx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
     ctx.stroke();
 
-    ctx.fillStyle = '#14151a';
+    ctx.fillStyle = '#16130f';
     for (const handle of geometry.handles) square(ctx, handle.x, handle.y);
     circle(ctx, geometry.rotateHandle.x, geometry.rotateHandle.y);
   }
@@ -92,7 +101,7 @@ function drawPageHandles(ctx, handout, camera) {
   ctx.save();
   ctx.lineWidth = 1.25;
   ctx.strokeStyle = PAGE_HANDLE;
-  ctx.fillStyle = 'rgba(20, 21, 26, 0.85)';
+  ctx.fillStyle = 'rgba(22, 19, 15, 0.85)';
   for (const handle of geometry.handles) square(ctx, handle.x, handle.y);
   ctx.restore();
 }

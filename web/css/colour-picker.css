@@ -1,106 +1,65 @@
-/*
- * colour-picker.css -- the app's one colour field and picker (ui/colour-picker.js).
- *
- * Its own file, out of panels.css, because BOTH workspaces use it: the handout
- * inspector's colours and the diorama's side border (decision 50). The diorama
- * page does not load panels.css, and one picker with two stylesheets would be the
- * fork decision 39 says to avoid.
- */
-
-/* --- colour field and picker ---------------------------------------------- */
-
-/* One checkerboard definition, used behind anything that can be see-through. */
-.colour-field-chip,
-.cp-swatch,
-.cp-alpha {
-  background-image:
-    linear-gradient(45deg, #5a5f6d 25%, transparent 25%),
-    linear-gradient(-45deg, #5a5f6d 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #5a5f6d 75%),
-    linear-gradient(-45deg, transparent 75%, #5a5f6d 75%);
-  background-size: 8px 8px;
-  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
-}
+/* colour-picker.css -- the one colour picker (js/ui/colour-picker.js) and the button for it. */
 
 .colour-field {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 0.9rem;
   width: 100%;
-  background: var(--bg-sunken);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 3px 6px;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  text-align: left;
+  min-height: 3.6rem;
+  padding: 0.3rem 1.5rem 0.3rem 0.45rem;
+  border-radius: 1.8rem;
+  background: var(--tile);
+  font-weight: 700;
 }
 
-.colour-field:hover {
-  border-color: var(--accent);
+.colour-field:hover:enabled {
+  background: var(--tile-up);
+}
+
+/* The squares show through a colour that is not solid. */
+.colour-field-chip,
+.cp-swatch,
+.cp-alpha {
+  --square: #8a8a8a;
+  background: conic-gradient(var(--square) 25%, #fff 0 50%, var(--square) 0 75%, #fff 0) 0 0 / 1rem 1rem;
+}
+
+.colour-field-chip,
+.cp-swatch {
+  position: relative;
+  flex: none;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.25rem var(--tile-up);
 }
 
 .colour-field-chip {
-  position: relative;
-  flex: 0 0 auto;
-  width: 22px;
-  height: 18px;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+  width: 2.8rem;
+  height: 2.8rem;
 }
 
-/* The colour sits on a child so the checkerboard underneath survives: setting
-   `background` on the chip itself would replace it, and a half-transparent
-   colour would look exactly like a pale opaque one. */
 .colour-ink {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.25rem var(--tile-up);
 }
 
-.colour-field-label {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
+.cp-swatch:hover .colour-ink,
+.cp-swatch.is-on .colour-ink {
+  box-shadow: inset 0 0 0 0.25rem var(--ink);
 }
 
 .colour-popover {
-  position: fixed;
-  z-index: 60;
-  width: 258px;
-  padding: 10px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* A title and a close button, for the same reason the font panel has them: a
-   floating surface with no visible way out reads as stuck. */
-.cp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: -2px;
-}
-
-.cp-head .hint {
-  font-size: 11px;
-}
-
-.cp-done {
-  flex: 0 0 auto;
+  z-index: 70;
 }
 
 .cp-field {
   position: relative;
-  height: 140px;
-  border-radius: 6px;
+  height: 13rem;
+  border-radius: 1.2rem;
   cursor: crosshair;
   touch-action: none;
 }
@@ -108,26 +67,26 @@
 .cp-field-thumb,
 .cp-strip-thumb {
   position: absolute;
-  width: 12px;
-  height: 12px;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 0.3rem solid #fff;
   border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 0.15rem #0008;
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
 .cp-strips {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  gap: 1rem;
+  padding: 0 0.9rem;
 }
 
 .cp-strip {
   position: relative;
-  height: 12px;
-  border-radius: 6px;
-  cursor: ew-resize;
+  height: 1.8rem;
+  border-radius: 0.9rem;
+  cursor: pointer;
   touch-action: none;
 }
 
@@ -136,89 +95,34 @@
 }
 
 .cp-hue {
-  background: linear-gradient(
-    to right,
-    #f00 0%,
-    #ff0 17%,
-    #0f0 33%,
-    #0ff 50%,
-    #00f 67%,
-    #f0f 83%,
-    #f00 100%
-  );
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 }
 
 .cp-alpha-ink {
   position: absolute;
   inset: 0;
-  border-radius: 6px;
-  pointer-events: none;
+  border-radius: inherit;
 }
 
-.colour-popover.no-alpha .cp-alpha,
-.colour-popover.no-alpha .cp-alpha-entry {
+.cp-entry .cp-channel {
+  flex: 0 0 7rem;
+  text-align: center;
+  padding: 0;
+}
+
+.no-alpha .cp-alpha,
+.no-alpha .cp-channel {
   display: none;
-}
-
-.cp-entry {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
-  gap: 4px;
-}
-
-.cp-entry-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 9px;
-  color: var(--text-muted);
-  min-width: 0;
-}
-
-.cp-hex,
-.cp-channel {
-  width: 100%;
-  min-width: 0;
-  background: var(--bg-sunken);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 3px 4px;
-  font: inherit;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.cp-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cp-eyedropper:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .cp-swatch-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  min-height: 18px;
+  align-items: center;
+  gap: 0.6rem;
 }
 
-.cp-swatch {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.5);
-  padding: 0;
-  cursor: pointer;
+.cp-keep {
+  width: 3.1rem;
+  height: 3.1rem;
 }
-
-.cp-swatch:hover {
-  outline: 1px solid var(--accent);
-}
-

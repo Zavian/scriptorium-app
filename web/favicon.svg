@@ -1,13 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- A folded sheet with three lines of text: the handout, not the scroll cliché.
-       Gold is the app's accent (app.css --accent); the dark ground keeps it legible
-       in a browser tab on either theme. -->
-  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1d1b17"/>
-  <path d="M16 12h22l10 10v30a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2z" fill="#c9a227"/>
-  <path d="M38 12v8a2 2 0 0 0 2 2h8" fill="#8a6f1a"/>
-  <g fill="#1d1b17">
-    <rect x="19" y="30" width="22" height="3" rx="1.5"/>
-    <rect x="19" y="37" width="26" height="3" rx="1.5"/>
-    <rect x="19" y="44" width="16" height="3" rx="1.5"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="30" fill="#15181d"/><g transform="translate(8 6) scale(.875)">
+  <!-- One stack of cut paper for the three tools: Diorama's layers, a sheet for Handouts, Terrain's hills. -->
+  <path fill="#5d4a9e" d="m64 74 52 23-52 23-52-23z"/>
+  <path fill="#b7a4ff" d="m64 62 52 23-52 23-52-23z"/>
+  <path fill="#d9cdb0" d="m64 51 52 23-52 23-52-23z"/>
+  <path fill="#fff7e6" d="m64 47 52 23-52 23-52-23z"/>
+  <circle fill="#f0b53f" cx="87" cy="25" r="12"/>
+  <path fill="#6fa886" d="M27 70C43 70 42 14 56 14s14 56 32 56c-8 5-16 8.500-24 12-12-4-25-7-37-12z"/>
+  <path fill="#b9e05a" d="M54 77c12-2 13-35 24-35s11 26 23 28c-11 6-24 11-37 16-4-2-7-5-10-9z"/>
+</g></svg>

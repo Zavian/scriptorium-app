@@ -106,7 +106,7 @@ export function bleedDiagram(value) {
       `<line x1="${edge}" y1="8" x2="${edge}" y2="50" stroke="${MUTED}" stroke-width="1" stroke-dasharray="3 3"/>` +
       (zero
         ? `<line x1="${edge}" y1="12" x2="${edge}" y2="28" stroke="${WARN}" stroke-width="2"/>` +
-          label(edge + 8, 22, 'no overlap — seam', WARN)
+          label(edge + 8, 22, 'no overlap, so a seam', WARN)
         : `<line x1="${edge}" y1="20" x2="${edge + bleed}" y2="20" stroke="${OK}" stroke-width="2"/>` +
           label(edge + bleed + 5, 23, `${value}px under`, OK)) +
       label(12, 10, 'upper layer', MUTED) +
@@ -161,7 +161,7 @@ export function snapToleranceDiagram(value) {
         : `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${INFO}" stroke-width="1" stroke-dasharray="3 3"/>`) +
       `<circle cx="${cx}" cy="${cy}" r="3" fill="${MUTED}"/>` +
       (off
-        ? label(cx - 30, 46, 'snapping off — vertex stays put', WARN)
+        ? label(cx - 30, 46, 'magnet off, the point stays', WARN)
         : `<line x1="${cx}" y1="${cy}" x2="${lineX}" y2="${cy}" stroke="${OK}" stroke-width="1.5" stroke-dasharray="2 2"/>` +
           `<circle cx="${lineX}" cy="${cy}" r="3.5" fill="${OK}"/>` +
           label(cx - 24, 48, `pulled from up to ${value}px away`, OK)),
@@ -216,7 +216,7 @@ export function vertexBudgetDiagram(value, max = 400) {
   const dots = points.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="1.8" fill="${ACCENT}"/>`).join('');
   return frame(
     `<path d="${path}" fill="none" stroke="${INFO}" stroke-width="1.5"/>${dots}` +
-      label(12, 52, `${value} vertices — ${Number(value) < 80 ? 'easy to edit' : 'faithful to the art'}`, MUTED),
+      label(12, 52, `${value} points, ${Number(value) < 80 ? 'easy to edit' : 'faithful to the art'}`, MUTED),
   );
 }
 

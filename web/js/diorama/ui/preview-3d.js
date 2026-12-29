@@ -21,6 +21,9 @@
  */
 
 import { el } from '../../ui/dom.js';
+import { button, createSync, note as line, roundButton, setText, slider } from '../../ui/parts.js';
+import { createSendButton } from '../../ui/send-button.js';
+import { openExportFolder } from '../export/export-destination.js';
 import { elevations } from '../model/elevation.js';
 import { polygonBounds } from '../model/shape.js';
 import { MODEL_LIMITS } from '../model/surface.js';
@@ -54,48 +57,57 @@ void main() {
  * @param {(shape: Object) => HTMLCanvasElement} options.renderLayer The exported PNG of a whole layer.
  * @param {() => HTMLCanvasElement} options.renderGround
  */
-export function createPreview3d({ host, getSource, getShapes, renderLayer, renderGround, buildModel, getModelSettings, setModelSettings, saveModel }) {
+export function createPreview3d({ host, getSource, getShapes, renderLayer, renderGround, buildModel, getModelSettings, setModelSettings, saveModel, sendModel, modelControls = () => [] }) {
   let current = null;
 
   async function open({ model = false } = {}) {
     if (current || !getSource()) return false;
     const returnFocus = document.activeElement;
     const canvas = el('canvas', { class: 'preview3d-canvas', tabindex: 0, 'aria-label': 'The stack in 3D. Drag to turn it.' });
-    const note = el('p', { class: 'hint preview3d-note', text: 'Building the stack…' });
-    const rise = el('input', {
-      type: 'range',
-      id: 'preview3d-rise',
-      min: 2,
-      max: 50,
-      value: DEFAULT_TALLEST,
-      on: { input: () => draw() },
-    });
+    const note = el('p', { class: 'note', id: 'preview3d-note', text: 'Building the stack…' });
+    const { watch, update } = createSync();
+    let tallness = DEFAULT_TALLEST;
+    const number = (label, id, key, min, max, step, unit, title) => slider({ watch, label, id, min, max, step, unit, title, read: () => getModelSettings()[key], write: (value) => setModelSettings({ [key]: value }), done: () => rebuild() });
+    const saveButton = model && button({ id: 'model-save', icon: 'solid', text: 'Save the file', disabled: true, onClick: () => save() });
+    let savedIn = null;
+    const folderButton = model && button({ id: 'model-folder', line: 'open', text: 'Open the folder', hidden: true, onClick: async () => {
+      const opened = await openExportFolder(savedIn);
+      if (!opened.ok) say(`The folder did not open: ${opened.error}`, true);
+    } });
+    const say = (text, isProblem) => {
+      note.classList.toggle('is-problem', isProblem);
+      note.textContent = text;
+    };
+    const sendButton = model && createSendButton({ id: 'model-send', disabled: true, send: () => sendModel(built), say });
     const overlay = el(
       'div',
       { class: 'preview3d', role: 'dialog', 'aria-modal': 'true', 'aria-label': model ? '3D model' : '3D preview' },
-      el(
-        'div',
-        { class: 'preview3d-bar' },
-        el('h2', { text: model ? '3D model' : '3D preview' }),
-        note,
-        model
-          ? [
-              sizeField('Map width', 'model-width', 'width', MODEL_LIMITS.minWidth, MODEL_LIMITS.maxWidth, 'In TTS units. How long the map’s top edge is.'),
-              sizeField('Height ×', 'model-height-scale', 'heightScale', MODEL_LIMITS.minScale, MODEL_LIMITS.maxScale, 'Makes every layer taller. At 1, a layer of height 1 is one TTS unit tall.'),
-              el('button', { type: 'button', class: 'button is-primary', id: 'model-save', text: 'Save model', disabled: true, on: { click: save } }),
-            ]
-          : el('label', { class: 'preview3d-rise', title: 'How tall it looks in TTS depends on the size you scaled the map to. Set it to match.' }, el('span', { text: 'Height' }), rise),
-        el('button', { type: 'button', class: 'button', id: 'preview3d-top', text: 'From above', on: { click: () => look({ turn: 0, tilt: 1.55 }) } }),
-        el('button', { type: 'button', class: 'button', id: 'preview3d-reset', text: 'Reset view', on: { click: () => look(START) } }),
-        el('button', { type: 'button', class: model ? 'button' : 'button is-primary', id: 'preview3d-close', text: 'Close', on: { click: close } }),
-      ),
       canvas,
+      el('div', { class: 'floating preview3d-panel' },
+        el('div', { class: 'head' }, el('div', { class: 'head-text' }, el('h2', { class: 'title', text: model ? 'One 3D model' : 'In 3D' }), line(model ? 'A .glb file with the picture inside it' : 'How the layers will stand on the table')), roundButton({ line: 'close', label: 'Close', id: 'preview3d-close', onClick: close })),
+        el('div', { class: 'body' },
+          model
+            ? [
+                number('Width', 'model-width', 'width', MODEL_LIMITS.minWidth, Math.min(200, MODEL_LIMITS.maxWidth), 1, '', 'How wide the map is next to its heights: more makes the hills lower. Scale it on the table in TTS, and it keeps that size when you send it again.'),
+                number('Taller or flatter', 'model-height-scale', 'heightScale', MODEL_LIMITS.minScale, 5, 0.1, '×', 'At 1, a height of 1 is one TTS unit tall.'),
+                ...modelControls({ watch, rebuild: () => rebuild() }),
+              ]
+            : [slider({ watch, label: 'Height', id: 'preview3d-rise', title: 'How tall it looks in TTS depends on the size you scaled the map to. Set it to match.', min: 2, max: 50, read: () => tallness, write: (value) => { tallness = value; draw(); } })],
+          note,
+          sendButton,
+          saveButton,
+          folderButton,
+          el('div', { class: 'row' },
+            button({ id: 'preview3d-top', text: 'From above', onClick: () => look({ turn: 0, tilt: 1.55 }) }),
+            button({ id: 'preview3d-reset', text: 'Reset view', onClick: () => look(START) })))),
     );
+    // After any control has done its own work, all of them show what there is now.
+    for (const kind of ['input', 'change', 'click', 'keydown']) overlay.addEventListener(kind, update);
     host.append(overlay);
 
     const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) {
-      note.textContent = 'This browser has no 3D graphics (WebGL 2), so the stack cannot be shown.';
+      note.textContent = 'This PC does not offer 3D graphics (WebGL 2), so the stack cannot be shown.';
       current = { overlay, close: () => {}, returnFocus };
       return false;
     }
@@ -115,11 +127,10 @@ export function createPreview3d({ host, getSource, getShapes, renderLayer, rende
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
       if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-      scene.draw(viewMatrix(camera, width / height), model ? 1 : Number(rise.value) / 100);
+      scene.draw(viewMatrix(camera, width / height), model ? 1 : tallness / 100);
     }
 
     // Drag turns it, the right button or Shift slides it, the wheel moves closer.
-    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
       canvas.setPointerCapture(event.pointerId);
       const slide = event.button !== 0 || event.shiftKey;
@@ -177,29 +188,9 @@ export function createPreview3d({ host, getSource, getShapes, renderLayer, rende
       return true;
     }
 
-    /** A number in the bar. Changing it builds the model again. */
-    function sizeField(label, id, key, min, max, title) {
-      const input = el('input', {
-        type: 'number',
-        id,
-        min,
-        max,
-        step: key === 'width' ? 1 : 0.5,
-        value: getModelSettings()[key],
-        on: {
-          change: () => {
-            setModelSettings({ [key]: Number(input.value) });
-            input.value = getModelSettings()[key];
-            rebuild();
-          },
-        },
-      });
-      return el('label', { class: 'preview3d-rise', title }, el('span', { text: label }), input);
-    }
-
     async function rebuild() {
-      const button = overlay.querySelector('#model-save');
-      button.disabled = true;
+      saveButton.disabled = true;
+      sendButton.disabled = true;
       note.classList.remove('is-problem');
       note.textContent = 'Building the model…';
       await nextTurn();
@@ -218,19 +209,21 @@ export function createPreview3d({ host, getSource, getShapes, renderLayer, rende
       const { text, problem } = describeModel(built.report, getShapes());
       note.textContent = text;
       note.classList.toggle('is-problem', problem);
-      button.disabled = false;
+      saveButton.disabled = false;
+      sendButton.disabled = false;
       draw();
     }
 
-    async function save(event) {
-      const button = event.currentTarget;
-      button.disabled = true;
-      button.textContent = 'Saving…';
+    async function save() {
+      saveButton.disabled = true;
+      setText(saveButton, 'Saving…');
       const result = await saveModel(built);
-      button.textContent = 'Save model';
-      button.disabled = false;
-      note.classList.toggle('is-problem', !result.ok);
-      note.textContent = result.ok ? `Saved ${result.where} · ${(result.bytes / 1e6).toFixed(1)} MB` : `Not saved: ${result.error}`;
+      setText(saveButton, 'Save the file');
+      saveButton.disabled = false;
+      savedIn = result.project ?? null;
+      folderButton.hidden = !savedIn;
+      say(result.ok ? `Saved ${savedIn ? result.fileName : result.where}, ${(result.bytes / 1e6).toFixed(1)} MB` : `Not saved: ${result.error}`, !result.ok);
+      note.title = result.path ?? '';
     }
 
     // One layer per turn of the event loop: each is a full-size render, and the
@@ -251,7 +244,7 @@ export function createPreview3d({ host, getSource, getShapes, renderLayer, rende
       scene.add(layerMesh(shape, box, heights.get(shape.id), tallest, source, index), shrink(renderLayer(shape), box, source));
       draw();
     }
-    note.textContent = shapes.length === 0 ? 'No layers yet.' : 'Drag to turn · wheel to zoom · Shift + drag to slide';
+    note.textContent = shapes.length === 0 ? 'No layers yet.' : 'Drag to turn it, the wheel zooms, a right drag slides it';
     current.ready = true;
     return true;
   }
@@ -401,7 +394,7 @@ function createScene(gl) {
     },
     draw(matrix, tallness) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.clearColor(0.051, 0.055, 0.075, 1);
+      gl.clearColor(0.063, 0.078, 0.094, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(program);

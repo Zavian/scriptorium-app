@@ -9,30 +9,35 @@
  */
 
 import { edgeField, snapToEdge } from '../diorama/detect/edge-field.js';
-import { DEFAULT_COLOUR_TOLERANCE, traceRegion } from '../diorama/detect/region.js';
-import { probeDestination, suggestProjectName, writeModelToServer } from '../diorama/export/export-destination.js';
+import { probeDestination, putOnTable, suggestProjectName, writeModelToServer } from '../diorama/export/export-destination.js';
 import { modelFile } from '../diorama/export/model-export.js';
 import { loadSourceMapFromBlob, loadSourceMapFromUrl, fileStem, releaseSourceMap } from '../diorama/model/source-map.js';
 import { DEFAULT_MODEL, normaliseModel } from '../diorama/model/surface.js';
 import { contains, terraceRings } from '../diorama/model/terraces.js';
 import { readWorkspace } from '../diorama/storage/diorama-workspace.js';
-import { askChoice } from '../diorama/ui/choice-dialog.js';
+import { askChoice } from '../ui/choice-dialog.js';
 import { createPreview3d } from '../diorama/ui/preview-3d.js';
 import { downloadBlob } from '../export/export-png.js';
 import { createAutosave } from '../storage/autosave.js';
 import { storageProblem } from '../storage/idb.js';
-import { attachMenu } from '../ui/menu.js';
-import { setButtonIcon } from '../ui/icons.js';
+import { createFrame, createToolBar } from '../ui/frame.js';
+import { createSync, enable, note, slider, toggle } from '../ui/parts.js';
+import { createSendButton } from '../ui/send-button.js';
+import { keepLook, takeFile } from '../ui/recent.js';
+import { setRightClick } from '../ui/right-click.js';
 import { keepFullTextInTitle } from '../ui/status-label.js';
 import { createAreas, drawSnap } from './areas.js';
 import { createField, itemsFromLayers, MAX_HEIGHT, stretchItems } from './field.js';
 import { DEFAULT_LIGHT, lightTerrain, normaliseLight } from './light.js';
+import { createMapBox } from './map-box.js';
 import { buildTerrainModel, DETAIL } from './model.js';
-import { createPanel, OVERLAYS, TOOLS } from './panel.js';
+import { createPanel, hintFor, OVERLAYS, TOOLS } from './panel.js';
 import { KINDS, isTint } from './rock.js';
 import { readTerrain, terrainFromFile, terrainToFile, writeTerrain } from './storage.js';
 import { INSET_MAX, SIZE, TOOL_SETTINGS, freeName, holding, newVariable, readSetting, readVariables, settingTo, tidy, valueOf } from './variables.js';
 import { CORNERS, FORM_KEYS, PRESETS, PLAIN, arrowOf, RISE, climbs, formOf, hasArrow, readForm, stepsOf, wayUp, cornersOfCircle, ringAround } from './shapes.js';
+import { SIDE_NAMES, createSideView } from './side-view.js';
+import { terrainMenu } from './right-click.js';
 import { createView } from './view.js';
 import { wallColours } from './walls.js';
 
@@ -45,8 +50,9 @@ const EXAMPLE = '/reference/Fleetbreaker_Castle.jpg';
 const SNAP = 14;
 /** Drawn lines are everywhere on a map, so zoomed out they do not pull from any further than this many map pixels. */
 const LINE_SNAP_MAX = 40;
+const FONT = "'Bricolage Grotesque', 'Segoe UI', sans-serif";
 
-const DEFAULTS = { tool: 'round', height: 3, size: 400, fade: 40, inset: 0, tolerance: DEFAULT_COLOUR_TOLERANCE, overlay: 'numbers', opacity: 70, raised: true, points: DETAIL.default, magnet: 'any', sides: 'rock', tint: null, inward: 0, links: {}, preset: 'free', radius: 150, corners: 6, ...PLAIN };
+const DEFAULTS = { tool: 'round', height: 3, size: 400, fade: 40, inset: 0, overlay: 'off', opacity: 70, raised: true, points: DETAIL.default, magnet: 'any', sides: 'rock', tint: null, inward: 0, links: {}, sideView: false, sideFrom: 'south', preset: 'free', radius: 150, corners: 6, ...PLAIN };
 const state = { ...DEFAULTS, light: { ...DEFAULT_LIGHT }, model: { ...DEFAULT_MODEL } };
 
 let source = null;
@@ -96,6 +102,7 @@ function renderNow() {
   const colours = state.overlay === 'both' || state.overlay === 'colours';
   view.draw({ overlay: state.opacity / 100, style: colours ? 1 : 0, brush });
   drawOverlay();
+  mapBox.draw(canvas.clientWidth, canvas.clientHeight);
 }
 
 /** What is written over the terrain rather than on it: numbers, outlines, the slope line. */
@@ -109,6 +116,7 @@ function drawOverlay() {
   if (!field) return;
   if (state.overlay === 'numbers' || state.overlay === 'both') drawNumbers(ctx, width, height);
   if (showsAreas()) areas.draw(ctx);
+  if (gesture?.kind === 'box' && gesture.moving) drawBox(ctx, gesture.from, gesture.to);
   if (gesture?.kind === 'resize') drawBrushSize(ctx);
   if (outline.length) {
     const points = [...outline, ...(hover ? [snapped(hover)] : [])];
@@ -152,7 +160,7 @@ function placeNumbers(width, height) {
 
 function drawNumbers(ctx, width, height) {
   numbers ??= placeNumbers(width, height);
-  ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `700 13px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 3;
@@ -160,18 +168,31 @@ function drawNumbers(ctx, width, height) {
   ctx.strokeStyle = 'rgba(10, 11, 15, 0.85)';
   for (const { x, y, value } of numbers) {
     ctx.globalAlpha = (state.opacity / 100) * (value < 0.05 ? 0.7 : 1);
-    ctx.fillStyle = value < 0.05 ? '#cfd3de' : '#ffe08a';
+    ctx.fillStyle = value < 0.05 ? '#cfd3de' : '#e3ff9d';
     ctx.strokeText(value.toFixed(1), x, y);
     ctx.fillText(value.toFixed(1), x, y);
   }
   ctx.globalAlpha = 1;
 }
 
+/** The box that selects. */
+function drawBox(ctx, a, b) {
+  ctx.beginPath();
+  ctx.rect(Math.min(a.sx, b.sx), Math.min(a.sy, b.sy), Math.abs(a.sx - b.sx), Math.abs(a.sy - b.sy));
+  ctx.fillStyle = 'rgba(185, 224, 90, 0.16)';
+  ctx.fill();
+  for (const [colour, width] of [['rgba(10, 11, 15, 0.9)', 4], ['#b9e05a', 1.5]]) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
 /** Beside the brush while it is dragged to a size. */
 function drawBrushSize(ctx) {
   const at = view.project(gesture.at.x, gesture.at.y);
   const text = `${state.size} px · Fade ${state.fade}%`;
-  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `700 14px ${FONT}`;
   const width = ctx.measureText(text).width + 20;
   ctx.fillStyle = 'rgba(10, 11, 15, 0.88)';
   ctx.beginPath();
@@ -201,13 +222,13 @@ function drawHandle(ctx, point, first, label = '') {
   if (!at) return;
   ctx.beginPath();
   ctx.arc(at.x, at.y, first ? 6 : 4, 0, Math.PI * 2);
-  ctx.fillStyle = first ? '#c9a227' : '#ffffff';
+  ctx.fillStyle = first ? '#b9e05a' : '#ffffff';
   ctx.strokeStyle = 'rgba(10, 11, 15, 0.9)';
   ctx.lineWidth = 2;
   ctx.fill();
   ctx.stroke();
   if (!label) return;
-  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `700 14px ${FONT}`;
   ctx.lineWidth = 4;
   ctx.strokeText(label, at.x, at.y - 16);
   ctx.fillText(label, at.x, at.y - 16);
@@ -240,8 +261,10 @@ function change(patch) {
   if (['height', 'inset', 'sides', 'tint', 'inward', 'links', ...FORM_KEYS].some((key) => key in patch)) editSelected(patch);
   if (patch.model) view.setUnit(unitPixels(), flatPixels());
   if (patch.model || patch.light) relightSoon();
+  if ('sideView' in patch) side.show(state.sideView);
+  else if ('sideFrom' in patch) side.draw();
   if ('raised' in patch) view.setRaised(state.raised && !flatHeld);
-  panel.update();
+  sync.update();
   updateCursor();
   requestRender();
   if (source) touched();
@@ -249,6 +272,7 @@ function change(patch) {
 
 /** Height and Slope belong to the selected outline while there is one. One pull of a slider is one undo step. */
 let sliderEdit = null;
+const SHARED = ['height', 'inset', 'sides', 'tint'];
 function editSelected(patch) {
   const area = showsAreas() && areas.selected;
   if (!area) return;
@@ -266,7 +290,14 @@ function editSelected(patch) {
     state.links = holding(state.links, state, field.variables);
     return;
   }
-  heightsChanged(field.editArea(area.id, { ...stepped, links: linksForArea(), ...('height' in patch && { height: state.height }), ...('inset' in patch && { slope: state.inset }), ...('sides' in patch && { sides: state.sides }), ...('tint' in patch && { tint: state.tint }), ...Object.fromEntries(FORM_KEYS.filter((key) => key in patch).map((key) => [key, state[key]])) }, mine));
+  const edits = new Map([[area.id, { ...stepped, links: linksForArea(), ...('height' in patch && { height: state.height }), ...('inset' in patch && { slope: state.inset }), ...('sides' in patch && { sides: state.sides }), ...('tint' in patch && { tint: state.tint }), ...Object.fromEntries(FORM_KEYS.filter((key) => key in patch).map((key) => [key, state[key]])) }]]);
+  // The others get what can be the same for any outline; their shape on top is their own.
+  for (const id of areas.ids.slice(1)) {
+    const shared = SHARED.filter((key) => key in patch);
+    const links = { ...field.area(id).links, ...Object.fromEntries(shared.map((key) => [key, state.links[key] ?? null])) };
+    edits.set(id, { links, ...Object.fromEntries(shared.map((key) => [key === 'inset' ? 'slope' : key, state[key]])) });
+  }
+  heightsChanged(field.editAreas(edits, mine));
 }
 
 /** What an area takes along of the links in the panel: it has no brush. */
@@ -299,7 +330,12 @@ function formForTool() {
   state.links = holding(state.links, state, field?.variables ?? []);
 }
 
+/** What it is called, or a number while it has no name. */
+const nameOf = (area) => area.name || `Outline ${field.areas.indexOf(area) + 1}`;
+
 const linksOf = (area) => holding(area.links, settingsOf(area), field.variables);
+
+const wholeMap = () => ({ top: 0, bottom: field.rows - 1 });
 
 let settle = null;
 /** @param {?Object} box The ground that changed with them, if any did. */
@@ -310,10 +346,11 @@ function variablesChanged(box, now = false) {
   settle = setTimeout(() => heightsChanged(null, { final: true }), now ? 0 : 500);
 }
 
-function selectArea(id) {
+function selectArea(id, others = []) {
   aiming = false;
-  areas.select(id);
+  areas.select(id, others);
   showSelected();
+  updateCursor();
 }
 
 /** The panel shows what the outline has; nothing about it changes. */
@@ -324,7 +361,7 @@ function showSelected() {
     state.links = holding({ size: state.links.size, radius: state.links.radius, ...area.links }, state, field.variables);
   }
   else formForTool();
-  panel.update();
+  sync.update();
   requestRender();
 }
 
@@ -345,24 +382,27 @@ const relightSoon = () => {
 };
 
 function heightsChanged(box, { final = false } = {}) {
-  view.updateHeights(box);
+  // Painting is under the pointer already; anything done in one go is seen to happen.
+  view.updateHeights(box, { grow: final });
   if (!final) {
     relightSoon();
+    side.draw();
     return;
   }
   relight();
   hasHeights = !field.isEmpty;
   levels = field.levels();
-  panel.update();
+  sync.update();
   updateBar();
+  side.draw();
   touched();
 }
 
 let statusTimer = null;
-function setStatus(text, { stay = false } = {}) {
+function setStatus(text, { stay = false, ms = 6000 } = {}) {
   byId('status-line').textContent = text;
   clearTimeout(statusTimer);
-  if (text && !stay) statusTimer = setTimeout(() => setStatus(''), 6000);
+  if (text && !stay) statusTimer = setTimeout(() => setStatus(''), ms);
 }
 
 const settings = () => {
@@ -382,12 +422,13 @@ function readSettings(raw) {
     corners: Math.round(number('corners', CORNERS.min, CORNERS.max)),
     fade: number('fade', 0, 100),
     inset: number('inset', 0, INSET_MAX),
-    tolerance: number('tolerance', 1, 120),
     overlay: OVERLAYS.some(([id]) => id === raw?.overlay) ? raw.overlay : DEFAULTS.overlay,
     opacity: number('opacity', 0, 100),
     raised: raw?.raised !== false,
     sides: KINDS.includes(raw?.sides) ? raw.sides : 'rock',
     tint: isTint(raw?.tint) ? raw.tint : null,
+    sideView: raw?.sideView === true,
+    sideFrom: SIDE_NAMES.includes(raw?.sideFrom) ? raw.sideFrom : 'south',
     ...readForm({ rise: raw?.rise, tread: raw?.tread }),
     magnet: raw?.magnet === 'off' || (Number.isFinite(raw?.magnet) && raw.magnet > 0 && raw.magnet <= MAX_HEIGHT) ? raw.magnet : 'any',
     points: number('points', DETAIL.min, DETAIL.max),
@@ -409,6 +450,9 @@ function openTerrain(nextSource, items = [], raw = null) {
   shape = null;
   gesture = null;
   slopeLine = null;
+  frame.setName(source.name);
+  panel.closeVariables();
+  side.show(state.sideView);
   view.setTerrain(field, source.image);
   view.setUnit(unitPixels(), flatPixels());
   view.setRaised(state.raised);
@@ -423,9 +467,8 @@ function openTerrain(nextSource, items = [], raw = null) {
 async function mayReplace() {
   if (!hasHeights) return true;
   const answer = await askChoice({
-    host: document.body,
     title: 'Replace this terrain?',
-    message: `The heights you painted on ${source.name} are only kept in this browser.`,
+    message: `The heights you painted on ${source.name} are only kept in this app.`,
     choices: [
       { id: 'copy', label: 'Download a copy first', hint: 'Then replace it' },
       { id: 'replace', label: 'Replace it', hint: 'The painted heights are lost' },
@@ -440,6 +483,7 @@ const problem = (what) => (error) => setStatus(`Could not open ${what}: ${error.
 const actions = {
   canUndo: () => Boolean(field?.canUndo),
   hasTerrain: () => hasHeights,
+  hasMap: () => Boolean(field),
   undo: () => travel('undo'),
   redo: () => travel('redo'),
 
@@ -457,7 +501,6 @@ const actions = {
         return;
       }
       const answer = await askChoice({
-        host: document.body,
         title: 'Keep the heights?',
         message: 'You can swap the picture under your terrain, or start again on the new map.',
         choices: [
@@ -493,7 +536,7 @@ const actions = {
   async openDiorama() {
     const saved = await readWorkspace();
     if (!saved) {
-      setStatus('There is no map in the Diorama tab yet.');
+      setStatus('There is no map in Diorama yet.');
       return;
     }
     if (!(await mayReplace())) return;
@@ -502,7 +545,8 @@ const actions = {
     await loadSourceMapFromBlob(saved.map.blob, saved.map.name).then((map) => {
       openTerrain(map, itemsFromLayers(shapes, map));
       if (shapes.length) change({ tool: 'edit' });
-      setStatus(shapes.length ? `Your Diorama layers are now outlines here (${shapes.length}). Click one to change it. The Diorama itself has not changed.` : 'The Diorama had no layers yet, so the map is flat.');
+      view.fit({ tilt: 42, turn: -24 });
+      setStatus(shapes.length ? `Your ${shapes.length} Diorama layers are now outlines here. Click one to change it. The Diorama itself stays as it was.` : 'The Diorama had no layers yet, so the map is flat.');
     }, problem('the Diorama map'));
   },
 
@@ -512,25 +556,66 @@ const actions = {
   },
 
   levels: () => levels,
+  /** What to offer to paint with: the outlines' own heights, or those that were painted. */
+  heights() {
+    const own = [...new Set((field?.areas ?? []).map((area) => Number(area.height.toFixed(1))))].sort((a, b) => a - b);
+    return own.length ? own : levels.length ? levels : [1, 2, 3, 4];
+  },
   areas: () => field?.areas.length ?? 0,
   selectedArea: () => areas.selected,
+  nameOf,
+  nameArea(name) {
+    if (areas.selected && areas.selected.name !== name) heightsChanged(field.editArea(areas.selected.id, { name }), { final: true });
+  },
+  howMany: () => areas.ids.length,
   deleteArea() {
-    const box = areas.selected && field.removeArea(areas.selected.id);
+    const box = !gesture && field.removeAreas(areas.ids);
+    if (box) {
+      selectArea(null);
+      heightsChanged(box, { final: true });
+    }
+  },
+  /** What the next click is for: 'stand', 'match', or null. */
+  placing: () => areas.placing?.kind ?? null,
+  /** The next click on a face puts the selected outline on it. */
+  placeArea: () => actions.waitFor('stand'),
+  /** The next click on an outline gives its height to those selected. */
+  matchArea: () => actions.waitFor('match'),
+  waitFor(kind) {
+    if (gesture || !areas.selected) return;
+    if (kind === 'stand' && areas.ids.length > 1) selectArea(areas.selected.id);
+    aiming = false;
+    areas.place(areas.placing?.kind === kind ? null : kind);
+    if (areas.placing && hover) areas.face(hover.sx, hover.sy);
+    sync.update();
+    updateCursor();
+    requestRender();
+  },
+  /** The point under the pointer. */
+  deletePoint() {
+    const box = areas.removePoint();
     if (box) heightsChanged(box, { final: true });
+    else setStatus('An outline needs its last three points.');
   },
   /**
    * The next level of a cliff: the same outline one unit higher, straight over the first so
    * that anything standing on it stays on top.
    */
   duplicateArea() {
-    const area = areas.selected;
-    if (!area || gesture) return;
-    const height = Math.min(MAX_HEIGHT, Number((area.height + 1).toFixed(1)));
-    const { id, box } = field.addArea({ rings: area.rings.map((ring) => ring.map((p) => ({ ...p }))), height, slope: area.slope, sides: area.sides, tint: area.tint, links: area.links, ...formOf(area), over: area.id });
-    heightsChanged(box, { final: true });
+    if (!areas.selected || gesture) return;
+    const step = {};
+    let box = null;
+    const made = areas.ids.map((id) => {
+      const area = field.area(id);
+      const height = Math.min(MAX_HEIGHT, Number((area.height + 1).toFixed(1)));
+      const added = field.addArea({ name: area.name && `${area.name} copy`, rings: area.rings.map((ring) => ring.map((p) => ({ ...p }))), height, slope: area.slope, sides: area.sides, tint: area.tint, links: area.links, ...formOf(area), over: area.id, merge: step });
+      box = added.box;
+      return added.id;
+    });
+    heightsChanged(made.length > 1 ? wholeMap() : box, { final: true });
     if (state.tool !== 'edit') change({ tool: 'edit' });
-    selectArea(id);
-    setStatus(`Copied, at height ${height}. Step in to leave a ledge round it, or drag its points.`);
+    selectArea(made[0], made.slice(1));
+    setStatus(made.length > 1 ? `Copied ${made.length} outlines, each 1 higher.` : `Copied, at height ${areas.selected.height}. Step in to leave a ledge round it, or drag its points.`);
   },
   variables: () => field?.variables ?? [],
   usesOf: (id) => field?.areas.filter((area) => Object.values(linksOf(area)).some((link) => link.id === id)).length ?? 0,
@@ -597,8 +682,9 @@ const actions = {
   aimArea() {
     if (gesture || !areas.selected) return;
     aiming = !aiming;
+    areas.place(null);
     if (aiming) setStatus('Drag across the outline, from low to high.');
-    panel.update();
+    sync.update();
     updateCursor();
   },
   clearPaint() {
@@ -612,17 +698,10 @@ const actions = {
     else setStatus('It is on top already.');
   },
 
-  describeSize() {
-    if (!source) return '';
-    const round = (value) => Number(value.toFixed(1));
-    return `${round(state.model.width)} × ${round((source.height / source.width) * state.model.width)} units, ${round(field.tallest() * state.model.heightScale + 0.2)} tall.`;
-  },
-
   seeModel: () => source && preview.open({ model: true }),
 
   async saveModel(built = null) {
     if (!source) return null;
-    panel.setSaving(true);
     setStatus('Building the model…', { stay: true });
     await new Promise((resolve) => setTimeout(resolve, 30));
     let result;
@@ -633,7 +712,7 @@ const actions = {
       const blob = await modelFile(model, `${project} terrain`);
       if (destination.available) {
         const written = await writeModelToServer({ project, fileName: name, blob });
-        result = written.ok ? { ok: true, where: written.path, path: written.path, bytes: written.bytes } : written;
+        result = written.ok ? { ok: true, where: written.path, path: written.path, bytes: written.bytes, project, fileName: name } : written;
       } else {
         downloadBlob(blob, name);
         result = { ok: true, where: `${name} to your downloads`, bytes: blob.size };
@@ -643,8 +722,17 @@ const actions = {
       result = { ok: false, error: error.message };
     }
     if (!result.ok) setStatus(`The model was not saved: ${result.error}.`, { stay: true });
-    panel.setSaving(false);
     return result;
+  },
+
+  pressSend: () => byId('tool-send').press(),
+
+  /** Saves the model and puts it on the table in TTS. */
+  async sendModel(built = null) {
+    const saved = await actions.saveModel(built);
+    if (!saved?.ok) return saved ?? { ok: false, error: 'there is no map yet' };
+    setStatus('Waiting for TTS…', { stay: true });
+    return putOnTable(saved);
   },
 };
 
@@ -653,12 +741,70 @@ function travel(way) {
   const box = field[way]();
   sliderEdit = null;
   if (box) heightsChanged(box, { final: true });
-  if (areas.selected) selectArea(areas.selected.id);
+  const [first = null, ...others] = areas.ids;
+  selectArea(first, others);
 }
 
 const buildModel = () => buildTerrainModel({ field, source, model: state.model, light: state.light, points: state.points });
 
-const panel = createPanel({ host: wrap, state, change, actions });
+// --- what is round the map ---------------------------------------------------------
+
+const sync = createSync();
+const { watch } = sync;
+const pickTool = (id) => (id === 'variables' ? panel.toggleVariables() : change({ tool: id }));
+const frame = createFrame({
+  tool: 'terrain',
+  main: createSendButton({ id: 'tool-send', disabled: true, send: () => actions.sendModel(), say: (text) => setStatus(text, { ms: 15000 }) }),
+  also: { id: 'tool-save-model', text: '3D model', icon: 'solid', title: 'Look round the finished model, set its size and save it (G)', disabled: true, onClick: actions.seeModel },
+  menu: [
+    { id: 'tool-load-map', text: 'Load a map', line: 'fit' },
+    { id: 'menu-diorama', text: 'Use my Diorama map', line: 'copy' },
+    { id: 'tool-open', text: 'Open a terrain', line: 'open' },
+    { id: 'tool-save-copy', text: 'Save a copy', line: 'down', key: 'Ctrl+S' },
+    null,
+    { id: 'terrain-reset', text: 'Flatten everything', line: 'minus', title: 'Put the whole map back to 0. You can undo it.' },
+    { id: 'menu-example', text: 'Try the example map', line: 'star' },
+  ],
+  keys: [
+    ['Tools', [['1 to 9', 'The tools, from left to right'], ['0', 'Variables'], ['V P B S X R E C I', 'The same tools by letter'], ['Shift', 'Paints 0'], ['Enter', 'Fills the outline you are drawing'], ['Backspace', 'Takes back its last point'], ['Esc', 'Stops what you are doing']]],
+    ['Brush', [['Alt + right drag', 'Sideways for size, up and down for fade'], ['[ and ]', 'Smaller and bigger'], ['{ and }', 'Softer and harder']]],
+    ['Outlines', [['Drag', 'Selects all that is inside the box'], ['Shift + click', 'Adds one, or takes it out'], ['A', 'Stands it on the face you click next'], ['N', 'Gives it the height of the outline you click next'], ['Ctrl + D', 'Duplicate, 1 higher'], ['Delete', 'Deletes the point under the pointer, or the outline'], ['M', 'Snapping on and off'], ['Ctrl while dragging', 'No snapping this once']]],
+    ['Looking round', [['Right drag', 'Turns and tilts'], ['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map from above'], ['T', 'The whole map, tilted'], ['F, held', 'Flat for a moment'], ['H', 'Side view'], ['L', 'Light'], ['G', 'The finished 3D model']]],
+    ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + S', 'Saves a copy']]],
+  ],
+});
+const panel = createPanel({ host: document.body, state, change, actions, sync });
+const tools = createToolBar({
+  watch,
+  tools: [...Object.entries(TOOLS).map(([id, { icon, name, key }]) => ({ id, icon, name, key })), { id: 'variables', icon: 'variable', name: 'Variables', title: 'Variables: numbers with a name', apart: true }],
+  isOn: (id) => (id === 'variables' ? panel.variablesOpen() : state.tool === id),
+  pick: pickTool,
+  hint: () => hintFor(state, areas.selected, { many: areas.ids.length, placing: areas.placing?.kind }),
+});
+const side = createSideView({
+  host: document.body, getField: () => field, state, change, nameOf,
+  selected: () => areas.selected,
+  select(id) {
+    if (!showsAreas()) change({ tool: 'edit' });
+    selectArea(id);
+    side.draw();
+  },
+  setHeight: (id, height, step) => {
+    heightsChanged(field.editArea(id, { height }, step));
+    showSelected();
+  },
+  settled: () => heightsChanged(null, { final: true }),
+  onClose: () => change({ sideView: false }),
+});
+const mapBox = createMapBox({
+  host: document.body, view, watch, getSource: () => source,
+  onSide: () => change({ sideView: !state.sideView }),
+  onLight: () => panel.showLight(),
+  onFit: () => view.glide(view.fit),
+  isSideOpen: () => state.sideView,
+  isLightOpen: panel.isLightOpen,
+});
+
 const preview = createPreview3d({
   host: document.body,
   getSource: () => source,
@@ -667,14 +813,21 @@ const preview = createPreview3d({
   getModelSettings: () => state.model,
   setModelSettings: (patch) => change({ model: normaliseModel({ ...state.model, ...patch }) }),
   saveModel: (built) => actions.saveModel(built),
+  sendModel: (built) => actions.sendModel(built),
+  modelControls: ({ watch: watchModel, rebuild }) => [
+    slider({ watch: watchModel, label: 'Points', id: 'terrain-points', read: () => state.points, write: (points) => change({ points }), done: rebuild, min: DETAIL.min, max: DETAIL.max, step: 500, title: 'TTS advises under 25,000.' }),
+    note('More points follow your edges closer and make a bigger file.'),
+    toggle({ watch: watchModel, label: 'Sun and shadows in the picture', id: 'model-light', read: () => state.light.on, write: (on) => { change({ light: { ...state.light, on } }); rebuild(); } }),
+  ],
 });
 
 function updateBar() {
   byId('canvas-empty').hidden = Boolean(source);
-  panel.element.hidden = !source;
-  for (const id of ['view-top', 'view-tilt', 'tool-save-copy']) byId(id).disabled = !source;
-  byId('tool-undo').disabled = !field?.canUndo;
-  byId('tool-redo').disabled = !field?.canRedo;
+  for (const node of [panel.element, mapBox.element, tools.element]) node.hidden = !source;
+  byId('tool-save-copy').disabled = !source;
+  for (const id of ['tool-save-model', 'tool-send']) enable(byId(id), source, 'Load a map first');
+  byId('terrain-reset').disabled = !hasHeights;
+  frame.setHistory(field?.canUndo ? '' : null, field?.canRedo ? '' : null);
 }
 
 // --- the pointer --------------------------------------------------------------------
@@ -706,17 +859,48 @@ function snapped(at, event = null) {
   return hit ? { x: hit.x, y: hit.y, snapped: true } : { x: at.x, y: at.y };
 }
 
-// On the whole page, not just the map: Windows opens the menu where the button is let go, and
-// a right drag can end over the panel. Text boxes keep theirs, for copy and paste.
+// The menu comes when the button is let go. After a drag, which turned the map or sized the
+// brush, there is none, wherever on the page it ended.
+let rightDrag = null;
 window.addEventListener('contextmenu', (event) => {
-  if (!event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea') || gesture) event.preventDefault();
+  const dragged = rightDrag?.moved || gesture;
+  rightDrag = null;
+  if (dragged) event.preventDefault();
 }, { capture: true });
+window.addEventListener('pointermove', (event) => {
+  if (rightDrag && Math.hypot(event.clientX - rightDrag.x, event.clientY - rightDrag.y) > 4) rightDrag.moved = true;
+}, { capture: true });
+
+setRightClick(terrainMenu({
+  canvas,
+  state,
+  areas,
+  actions,
+  showsAreas,
+  change,
+  onArea: (id) => selectArea(id),
+  heightAt: (sx, sy) => {
+    const at = view.pick(sx, sy);
+    return at?.inside ? Math.round(field.at(at.x, at.y) * 10) / 10 : null;
+  },
+  view: { fit: () => view.glide(view.fit), tilt: () => tilt() },
+  drawing: () => (outline.length || shape) && {
+    canFinish: Boolean(shape?.ring) || outline.length > 2,
+    finish: () => (shape ? finishShape(false) : finishOutline(false)),
+    back: !shape && (() => {
+      outline.pop();
+      requestRender();
+    }),
+    stop: cancel,
+  },
+}));
 
 canvas.addEventListener('pointerdown', (event) => {
   if (!field || gesture) return;
   canvas.setPointerCapture(event.pointerId);
   document.activeElement?.blur?.();
   const last = { x: event.clientX, y: event.clientY };
+  rightDrag = event.button === 2 ? { ...last, moved: false } : null;
   if (event.button === 2 && (event.shiftKey || event.altKey) && hover && TOOLS[state.tool].uses.includes('size')) {
     // As in Photoshop: sideways for the size, up and down for how soft it is.
     gesture = { kind: 'resize', last, at: hover, size: state.size, fade: state.fade };
@@ -726,6 +910,9 @@ canvas.addEventListener('pointerdown', (event) => {
   updateCursor();
   requestRender();
 });
+
+/** The round buttons by the height, and what pointing at them says. */
+const WAITS = new Map([['match', 'Same height as another outline: then click that one (N)'], ['stand', 'Stand it on: then click a face (A)']]);
 
 function press(event) {
   const at = point(event);
@@ -737,17 +924,21 @@ function press(event) {
   } else if (tool === 'edit' && aiming && areas.selected) {
     aiming = false;
     if (areas.aim(at.sx, at.sy)) gesture = { kind: 'area', last };
-    panel.update();
+    sync.update();
+  } else if (showsAreas() && areas.placing) {
+    (areas.placing.kind === 'match' ? matchTo : standOn)(areas.face(at.sx, at.sy));
+  } else if (showsAreas() && !outline.length && !shape && WAITS.has(areas.hover(at.sx, at.sy, false)?.kind)) {
+    actions.waitFor(areas.hot.kind);
   } else if (tool === 'edit') {
-    // A line or point of the selected outline first, then whatever is on top here: the
-    // level above a selected one has to be a click away.
-    if (!areas.press(at.sx, at.sy, false)) {
+    // A handle of the selected outline first, then whatever is on top here: the level above
+    // a selected one has to be a click away. Only what is selected moves with a drag;
+    // from anywhere else it draws a box.
+    if (event.shiftKey || !areas.press(at.sx, at.sy)) {
       const id = areas.under(at.sx, at.sy);
-      if (id !== areas.selected?.id) selectArea(id);
-      if (id) areas.press(at.sx, at.sy, true);
-    }
-    if (areas.dragging) gesture = { kind: 'area', last };
-  } else if (tool === 'outline' && !outline.length && !shape && areas.press(at.sx, at.sy, false)) {
+      if (event.shiftKey || !areas.ids.includes(id) || !areas.grab(at.sx, at.sy, id)) gesture = { kind: 'box', last, from: at, to: at, id, add: event.shiftKey };
+      else gesture = { kind: 'area', last, id };
+    } else gesture = { kind: 'area', last };
+  } else if (tool === 'outline' && !outline.length && !shape && areas.press(at.sx, at.sy)) {
     gesture = { kind: 'area', last };
   } else if (draws()) {
     if (shape) {
@@ -762,8 +953,6 @@ function press(event) {
     const first = outline.length > 2 && view.project(outline[0].x, outline[0].y);
     if (first && Math.hypot(first.x - at.sx, first.y - at.sy) < 10) finishOutline(event.shiftKey);
     else outline.push(snapped(at, event));
-  } else if (tool === 'detect') {
-    if (at.inside) detect(at, event.shiftKey);
   } else {
     gesture = { kind: tool === 'slope' ? 'slope' : 'paint', before: tool === 'erase' ? field.beginErase() : field.begin(state.sides, state.tint), at, height: event.shiftKey ? 0 : state.height };
     if (tool === 'slope') slopeLine = [at, at];
@@ -806,6 +995,12 @@ canvas.addEventListener('pointermove', (event) => {
     requestRender();
     return;
   }
+  if (gesture?.kind === 'box') {
+    gesture.to = local(event);
+    gesture.moving ||= Math.hypot(event.clientX - gesture.last.x, event.clientY - gesture.last.y) > 4;
+    requestRender();
+    return;
+  }
   // A quick stroke arrives as several points in one event.
   const events = gesture ? event.getCoalescedEvents?.() ?? [] : [];
   for (const each of events.length ? events : [event]) {
@@ -820,10 +1015,11 @@ canvas.addEventListener('pointermove', (event) => {
   }
   if (shape && !gesture && (shape.ring || Math.hypot(event.clientX - shape.last.x, event.clientY - shape.last.y) > 3)) stretch(event);
   if (showsAreas() && hover && !outline.length && !shape) {
-    areas.hover(hover.sx, hover.sy, state.tool !== 'outline');
+    if (areas.placing) areas.face(hover.sx, hover.sy);
+    else areas.hover(hover.sx, hover.sy, state.tool !== 'outline');
     updateCursor();
   }
-  panel.setUnder(hover?.inside ? field.at(hover.x, hover.y) : null);
+  mapBox.setHere(hover?.inside ? field.at(hover.x, hover.y) : null);
   requestRender();
 });
 
@@ -864,26 +1060,45 @@ function finishShape(zero) {
 function release() {
   if (!gesture) return;
   const { kind } = gesture;
+  const ended = gesture;
   gesture = null;
   slopeLine = null;
   if (kind === 'paint' || kind === 'slope') {
     field.end();
     heightsChanged({ top: 0, bottom: field.rows - 1 }, { final: true });
   } else if (kind === 'area') {
-    const box = areas.release();
+    const { box, settled } = areas.release();
+    if (!ended.moving && ended.id && areas.ids.length > 1) selectArea(ended.id);
     // An arrow can change its height and rise as well.
     if (areas.selected) showSelected();
     heightsChanged(box, { final: true });
-  } else touched();
+    if (settled) setStatus(SETTLED);
+  } else if (kind === 'box') selectBy(ended);
+  else touched();
   updateCursor();
   requestRender();
+}
+/** A click takes what is under it, a drag all that is inside its box. With Shift it adds to what there is. */
+function selectBy({ id, add, moving, from, to }) {
+  if (!moving) {
+    if (!add) selectArea(id);
+    else if (id) {
+      areas.toggle(id);
+      showSelected();
+    }
+    return;
+  }
+  const [first = null, ...others] = [...new Set([...(add ? areas.ids : []), ...areas.inBox(from, to)])];
+  selectArea(first, others);
+  if (others.length) setStatus(`${others.length + 1} outlines selected.`);
+  else if (!first) setStatus('Nothing was wholly inside that box.');
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => {
   if (gesture) return;
   hover = null;
-  panel.setUnder(null);
+  mapBox.setHere(null);
   requestRender();
 });
 
@@ -902,16 +1117,53 @@ canvas.addEventListener('wheel', (event) => {
 
 function updateCursor() {
   const moving = gesture?.kind === 'look' || gesture?.kind === 'slide';
-  const over = showsAreas() && !outline.length && !shape ? { point: 'move', edge: 'copy', turn: 'crosshair', inside: 'move' }[areas.hot?.kind] : null;
-  canvas.style.cursor = moving ? 'grabbing' : spaceHeld ? 'grab' : aiming ? 'crosshair' : over ? over : state.tool === 'edit' ? 'default' : TOOLS[state.tool].uses.includes('size') ? 'none' : 'crosshair';
+  const over = showsAreas() && !outline.length && !shape && !areas.placing ? { point: 'move', edge: 'copy', turn: 'crosshair', inside: 'move', lift: 'ns-resize', stand: 'pointer', match: 'pointer' }[areas.hot?.kind] ?? (areas.near ? 'pointer' : null) : null;
+  canvas.title = (over && WAITS.get(areas.hot?.kind)) || '';
+  canvas.style.cursor = moving ? 'grabbing' : spaceHeld ? 'grab' : aiming || areas.placing ? 'crosshair' : over ? over : state.tool === 'edit' ? 'default' : TOOLS[state.tool].uses.includes('size') ? 'none' : 'crosshair';
 }
 
 // --- areas ----------------------------------------------------------------------------
 
 function fillArea(ring, zero) {
-  const { id, box } = field.addArea({ rings: [ring], height: zero ? 0 : state.height, slope: state.inset, sides: state.sides, tint: state.tint, links: linksForArea(), ...formOf(state) });
-  heightsChanged(box, { final: true });
+  const step = {};
+  const { id, box } = field.addArea({ merge: step, rings: [ring], height: zero ? 0 : state.height, slope: state.inset, sides: state.sides, tint: state.tint, links: linksForArea(), ...formOf(state) });
+  // One that goes round others is what they stand on. Drawing it and that are one step.
+  const settled = field.settle(id, step);
+  heightsChanged(settled ? wholeMap() : box, { final: true });
   if (showsAreas()) selectArea(id);
+  return Boolean(settled);
+}
+
+const SETTLED = 'An outline inside another stands on top of it.';
+
+/** Puts the selected outline on a face, as thick as it was, over where it is or over the click. */
+function standOn(face) {
+  const area = areas.selected;
+  if (!face || !area) return;
+  const own = field.ownHeight(area.id);
+  const height = Math.min(MAX_HEIGHT, face.height + (area.form === 'flat' ? own || 1 : 0));
+  const { middle } = arrowOf(area);
+  const there = !face.area || areas.holds(face.area, middle);
+  const under = face.area && linksOf(face.area).height;
+  const links = under && { ...area.links, height: { id: under.id, offset: Number((under.offset + height - face.area.height).toFixed(2)) } };
+  const box = field.stand(area.id, { height, ...(!there && { dx: face.x - middle.x, dy: face.y - middle.y }), links });
+  areas.place(null);
+  heightsChanged(box, { final: true });
+  showSelected();
+  updateCursor();
+  setStatus(`Stands on ${face.area ? nameOf(face.area) : 'the ground'}, at ${areas.selected.height}.`);
+}
+
+/** Gives all that is selected the height of another outline, and its variable when it has one. */
+function matchTo(target) {
+  if (!target) return setStatus('Click an outline to take its height.');
+  const height = linksOf(target.area).height ?? null;
+  const box = field.editAreas(new Map(areas.ids.map((id) => [id, { height: target.height, links: { ...field.area(id).links, height } }])));
+  areas.place(null);
+  heightsChanged(box, { final: true });
+  showSelected();
+  updateCursor();
+  setStatus(`At ${target.height}, the same as ${nameOf(target.area)}.`);
 }
 
 /** What stands on a building, or climbs up to it, goes with its height when that is a variable. */
@@ -963,18 +1215,8 @@ function finishOutline(zero = false) {
   }
   const ring = outline;
   outline = [];
-  fillArea(ring, zero);
-  setStatus('Filled. Press V to reshape it, or to make it a ramp, stairs or a roof.');
-}
-
-function detect(at, zero) {
-  const result = traceRegion(source, at, { tolerance: state.tolerance, vertexBudget: 200 });
-  if (result.error) {
-    setStatus(`Nothing filled: ${result.error}.`);
-    return;
-  }
-  fillArea(result.points, zero);
-  setStatus('Filled. If it ran too far, press Ctrl+Z and lower Colours. Press V to edit its outline.');
+  const settled = fillArea(ring, zero);
+  setStatus(settled ? `Filled. ${SETTLED}` : 'Filled. Press 1 to reshape it, or to make it a ramp, stairs or a roof.');
 }
 
 // --- the keyboard -----------------------------------------------------------------------
@@ -983,7 +1225,7 @@ let lastMagnet = 'any';
 const typing = (target) => target instanceof HTMLElement && target.matches('input:not([type=range]):not([type=checkbox]), select, textarea');
 
 window.addEventListener('keydown', (event) => {
-  if (document.querySelector('.preview3d, .export-overlay')) return;
+  if (document.querySelector('.preview3d, .modal-veil, .switcher')) return;
   if (event.key === 'Alt' && field) {
     // It sizes the brush with a right drag. On its own Windows would move to the browser's menu.
     event.preventDefault();
@@ -1014,7 +1256,7 @@ window.addEventListener('keydown', (event) => {
   else if (outline.length && event.key === 'Enter') finishOutline(event.shiftKey);
   else if (outline.length && event.key === 'Backspace') outline.pop();
   else if ((event.key === 'Delete' || event.key === 'Backspace') && areas.selected && !gesture) {
-    const box = areas.removePoint();
+    const box = areas.ids.length === 1 && areas.removePoint();
     if (box) heightsChanged(box, { final: true });
     else actions.deleteArea();
   } else if (event.key === '{' || event.key === '}') change({ fade: Math.min(100, Math.max(0, (Math.round(state.fade / 25) + (event.key === '{' ? 1 : -1)) * 25)) });
@@ -1024,12 +1266,16 @@ window.addEventListener('keydown', (event) => {
     change({ magnet: state.magnet === 'off' ? lastMagnet : 'off' });
     setStatus(state.magnet === 'off' ? 'Magnet off.' : state.magnet === 'any' ? 'Magnet on: the nearest ledge.' : `Magnet on: ledges at ${state.magnet} only.`);
   } else if (key === 't') tilt();
-  else if (key === '0') view.fit();
-  else if (key === '4') actions.seeModel();
+  else if (event.key === 'Home') view.glide(view.fit);
+  else if (key === 'g') actions.seeModel();
+  else if (key === 'a' && areas.selected) actions.placeArea();
+  else if (key === 'n' && areas.selected) actions.matchArea();
+  else if (key === 'h') change({ sideView: !state.sideView });
+  else if (key === 'l') panel.showLight();
   else {
-    const tool = Object.keys(TOOLS).find((id) => TOOLS[id].key.toLowerCase() === key);
+    const tool = tools.byNumber(event) ?? Object.keys(TOOLS).find((id) => TOOLS[id].key.toLowerCase() === key);
     if (!tool || gesture) return;
-    change({ tool });
+    pickTool(tool);
   }
   event.preventDefault();
   requestRender();
@@ -1068,9 +1314,16 @@ function cancel() {
     requestRender();
     return;
   }
-  if (aiming) {
+  if (gesture?.kind === 'box') {
+    gesture = null;
+    requestRender();
+    return;
+  }
+  if (aiming || areas.placing) {
     aiming = false;
-    panel.update();
+    areas.place(null);
+    requestRender();
+    sync.update();
     updateCursor();
     return;
   }
@@ -1083,16 +1336,15 @@ function cancel() {
   heightsChanged(box, { final: true });
 }
 
-const tilt = () => view.fit({ tilt: 42, turn: -24 });
+const tilt = () => view.glide(() => view.fit({ tilt: 42, turn: -24 }));
 
 // --- the bar, files and starting ------------------------------------------------------------
 
 const wire = (id, run) => byId(id).addEventListener('click', run);
-wire('view-top', () => view.fit());
-wire('view-tilt', tilt);
 wire('tool-undo', actions.undo);
 wire('tool-redo', actions.redo);
 wire('tool-save-copy', actions.saveCopy);
+wire('terrain-reset', actions.flatten);
 for (const id of ['menu-example', 'empty-example']) wire(id, actions.openExample);
 for (const id of ['menu-diorama', 'empty-diorama']) wire(id, actions.openDiorama);
 for (const [buttons, input, open] of [[['tool-load-map', 'empty-load'], 'map-file', actions.loadMap], [['tool-open', 'empty-open'], 'terrain-file', actions.openFile]]) {
@@ -1103,9 +1355,6 @@ for (const [buttons, input, open] of [[['tool-load-map', 'empty-load'], 'map-fil
     if (file) open(file);
   });
 }
-setButtonIcon('tool-undo', 'undo');
-setButtonIcon('tool-redo', 'redo');
-attachMenu(byId('file-menu'));
 
 const holdsFile = (event) => event.dataTransfer?.types?.includes('Files');
 window.addEventListener('dragover', (event) => {
@@ -1134,10 +1383,16 @@ const autosave = createAutosave({
   store,
   save: () => (source ? writeTerrain({ source, items: field.save(), settings: settings() }) : true),
   onStatus: ({ state: now, at }) => {
-    saveLabel.textContent = now === 'saving' ? 'Saving…' : now === 'saved' ? `Saved ${at.toLocaleTimeString()}` : `Not saving: ${storageProblem() ?? 'the browser refused'}`;
+    saveLabel.textContent = now === 'saving' ? 'Saving…' : now === 'saved' ? `Saved at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : `Not saving: ${storageProblem() ?? 'there is no room'}`;
     saveLabel.classList.toggle('is-failed', now === 'failed');
   },
 });
+
+keepLook('terrain', () => {
+  if (!source) return null;
+  renderNow(); // a WebGL canvas only holds its picture until the page is drawn
+  return byId('canvas');
+}, { closer: 1.7 });
 
 window.terrain = {
   booted: false, state, view, actions, change, buildModel, renderNow, relight, autosave, preview,
@@ -1147,15 +1402,17 @@ window.terrain = {
 
 async function boot() {
   if (!view) {
-    byId('canvas-empty').querySelector('p').textContent = 'This browser has no 3D graphics (WebGL 2), which this tab needs.';
+    byId('canvas-empty').querySelector('p').textContent = 'Terrain needs 3D graphics (WebGL 2), and this PC does not offer them.';
     return;
   }
   destination = await probeDestination();
+  const given = await takeFile('terrain');
   if (!new URLSearchParams(location.search).has('fresh')) {
     const saved = await readTerrain();
     if (saved) await loadSourceMapFromBlob(saved.blob, saved.name).then((map) => openTerrain(map, saved.itemsFor(map), saved.settings), problem('your terrain'));
   }
   updateBar();
+  if (given) await (/\.json$/i.test(given.name) ? actions.openFile(given) : actions.loadMap(given));
   window.terrain.booted = true;
 }
 boot();

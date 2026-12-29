@@ -1,0 +1,526 @@
+[
+ {
+  "name": "look_at_project",
+  "description": "What is open in Scriptorium's Handouts: its pages with every layer, the saved characters, and the papers, wear and page sizes there are. Start here.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "find_fonts",
+  "description": "The fonts on this PC, by name or by kind.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "words": {
+     "type": "string",
+     "description": "Part of the name."
+    },
+    "kind": {
+     "type": "string",
+     "description": "serif, slab, sans, script, handwritten, blackletter, mono, decorative, symbol or unknown."
+    },
+    "how_many": {
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "make_page",
+  "description": "Adds a new page to the open project, with its paper, wear and texts. The user sees it appear and can undo it in one step. Look at it with see_page afterwards.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "size": {
+     "enum": [
+      "letter-portrait",
+      "letter-landscape",
+      "a4-portrait",
+      "a5-portrait",
+      "note",
+      "square"
+     ]
+    },
+    "width": {
+     "type": "number",
+     "description": "Pixels, instead of a size."
+    },
+    "height": {
+     "type": "number"
+    },
+    "paper": {
+     "type": "string",
+     "description": "A paper from look_at_project. It fills the page, under the writing."
+    },
+    "wear": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Folds, stains and burns from look_at_project, laid on top."
+    },
+    "background": {
+     "type": "string",
+     "description": "The page's colour, under the paper."
+    },
+    "texts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "description": "The words. New lines are kept."
+       },
+       "role": {
+        "enum": [
+         "title",
+         "heading",
+         "body",
+         "signature",
+         "note"
+        ],
+        "description": "What the text is for. It decides where it goes when no place is given."
+       },
+       "character": {
+        "type": "string",
+        "description": "Write it the way a saved character writes. Anything else given here is for this text only."
+       },
+       "font": {
+        "type": "string",
+        "description": "A font family from find_fonts."
+       },
+       "font_style": {
+        "type": "string",
+        "description": "One of that font's styles, such as Bold. Its plain one if left out."
+       },
+       "size": {
+        "type": "number",
+        "description": "Letter size in page pixels. Body text on a letter page is about 20 to 30."
+       },
+       "ink": {
+        "type": "string",
+        "description": "A colour like #2b2014."
+       },
+       "line_height": {
+        "type": "number",
+        "description": "Times the size. 1.45 is usual."
+       },
+       "letter_spacing": {
+        "type": "number",
+        "description": "Extra pixels between letters."
+       },
+       "align": {
+        "enum": [
+         "left",
+         "center",
+         "right"
+        ]
+       },
+       "opacity": {
+        "type": "number",
+        "description": "0 to 1."
+       },
+       "shadow": {
+        "type": "boolean"
+       },
+       "x": {
+        "type": "number",
+        "description": "Page pixels from the left."
+       },
+       "y": {
+        "type": "number",
+        "description": "Page pixels from the top."
+       },
+       "width": {
+        "type": "number"
+       },
+       "height": {
+        "type": "number",
+        "description": "As tall as its words if left out."
+       },
+       "rotation": {
+        "type": "number",
+        "description": "Degrees, clockwise."
+       }
+      },
+      "required": [
+       "text"
+      ],
+      "additionalProperties": false
+     },
+     "description": "The texts, from top to bottom."
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "change_page",
+  "description": "Changes a page: its name, colour, paper and wear, and its texts and other layers. One undo step. A new paper replaces the old one; wear is added to what is there.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "A page's id or name. The open page if left out."
+    },
+    "name": {
+     "type": "string",
+     "description": "A new name for it."
+    },
+    "paper": {
+     "type": "string",
+     "description": "A paper from look_at_project. It fills the page, under the writing."
+    },
+    "wear": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Folds, stains and burns from look_at_project, laid on top."
+    },
+    "background": {
+     "type": "string",
+     "description": "The page's colour, under the paper."
+    },
+    "add_texts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "description": "The words. New lines are kept."
+       },
+       "role": {
+        "enum": [
+         "title",
+         "heading",
+         "body",
+         "signature",
+         "note"
+        ],
+        "description": "What the text is for. It decides where it goes when no place is given."
+       },
+       "character": {
+        "type": "string",
+        "description": "Write it the way a saved character writes. Anything else given here is for this text only."
+       },
+       "font": {
+        "type": "string",
+        "description": "A font family from find_fonts."
+       },
+       "font_style": {
+        "type": "string",
+        "description": "One of that font's styles, such as Bold. Its plain one if left out."
+       },
+       "size": {
+        "type": "number",
+        "description": "Letter size in page pixels. Body text on a letter page is about 20 to 30."
+       },
+       "ink": {
+        "type": "string",
+        "description": "A colour like #2b2014."
+       },
+       "line_height": {
+        "type": "number",
+        "description": "Times the size. 1.45 is usual."
+       },
+       "letter_spacing": {
+        "type": "number",
+        "description": "Extra pixels between letters."
+       },
+       "align": {
+        "enum": [
+         "left",
+         "center",
+         "right"
+        ]
+       },
+       "opacity": {
+        "type": "number",
+        "description": "0 to 1."
+       },
+       "shadow": {
+        "type": "boolean"
+       },
+       "x": {
+        "type": "number",
+        "description": "Page pixels from the left."
+       },
+       "y": {
+        "type": "number",
+        "description": "Page pixels from the top."
+       },
+       "width": {
+        "type": "number"
+       },
+       "height": {
+        "type": "number",
+        "description": "As tall as its words if left out."
+       },
+       "rotation": {
+        "type": "number",
+        "description": "Degrees, clockwise."
+       }
+      },
+      "required": [
+       "text"
+      ],
+      "additionalProperties": false
+     },
+     "description": "New texts."
+    },
+    "change_texts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "layer": {
+        "type": "string",
+        "description": "The text's id."
+       },
+       "text": {
+        "type": "string",
+        "description": "The words. New lines are kept."
+       },
+       "role": {
+        "enum": [
+         "title",
+         "heading",
+         "body",
+         "signature",
+         "note"
+        ],
+        "description": "What the text is for. It decides where it goes when no place is given."
+       },
+       "character": {
+        "type": "string",
+        "description": "Write it the way a saved character writes. Anything else given here is for this text only."
+       },
+       "font": {
+        "type": "string",
+        "description": "A font family from find_fonts."
+       },
+       "font_style": {
+        "type": "string",
+        "description": "One of that font's styles, such as Bold. Its plain one if left out."
+       },
+       "size": {
+        "type": "number",
+        "description": "Letter size in page pixels. Body text on a letter page is about 20 to 30."
+       },
+       "ink": {
+        "type": "string",
+        "description": "A colour like #2b2014."
+       },
+       "line_height": {
+        "type": "number",
+        "description": "Times the size. 1.45 is usual."
+       },
+       "letter_spacing": {
+        "type": "number",
+        "description": "Extra pixels between letters."
+       },
+       "align": {
+        "enum": [
+         "left",
+         "center",
+         "right"
+        ]
+       },
+       "opacity": {
+        "type": "number",
+        "description": "0 to 1."
+       },
+       "shadow": {
+        "type": "boolean"
+       },
+       "x": {
+        "type": "number",
+        "description": "Page pixels from the left."
+       },
+       "y": {
+        "type": "number",
+        "description": "Page pixels from the top."
+       },
+       "width": {
+        "type": "number"
+       },
+       "height": {
+        "type": "number",
+        "description": "As tall as its words if left out."
+       },
+       "rotation": {
+        "type": "number",
+        "description": "Degrees, clockwise."
+       }
+      },
+      "required": [
+       "layer"
+      ],
+      "additionalProperties": false
+     },
+     "description": "Only what is given changes."
+    },
+    "move_layers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "layer": {
+        "type": "string"
+       },
+       "x": {
+        "type": "number",
+        "description": "Page pixels from the left."
+       },
+       "y": {
+        "type": "number",
+        "description": "Page pixels from the top."
+       },
+       "width": {
+        "type": "number"
+       },
+       "height": {
+        "type": "number",
+        "description": "As tall as its words if left out."
+       },
+       "rotation": {
+        "type": "number",
+        "description": "Degrees, clockwise."
+       }
+      },
+      "required": [
+       "layer"
+      ],
+      "additionalProperties": false
+     },
+     "description": "Moves, resizes or turns any layer, such as a stain."
+    },
+    "remove_layers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Layer ids."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "save_character",
+  "description": "Saves how someone writes under their name, for every project.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "font": {
+     "type": "string",
+     "description": "A font family from find_fonts."
+    },
+    "font_style": {
+     "type": "string",
+     "description": "One of that font's styles, such as Bold. Its plain one if left out."
+    },
+    "size": {
+     "type": "number",
+     "description": "Letter size in page pixels. Body text on a letter page is about 20 to 30."
+    },
+    "ink": {
+     "type": "string",
+     "description": "A colour like #2b2014."
+    },
+    "line_height": {
+     "type": "number",
+     "description": "Times the size. 1.45 is usual."
+    },
+    "letter_spacing": {
+     "type": "number",
+     "description": "Extra pixels between letters."
+    }
+   },
+   "required": [
+    "name",
+    "font"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "see_page",
+  "description": "A picture of a page as it is now. Use it to check your work.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "A page's id or name. The open page if left out."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "export_pages",
+  "description": "Saves pages as PNG pictures in Scriptorium's exports folder and says where. A picture of the same name is replaced.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "pages": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Page ids or names. The open page if left out."
+    },
+    "scale": {
+     "enum": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "description": "Times the page's size. 2 if left out."
+    },
+    "see_through": {
+     "type": "boolean",
+     "description": "Leaves the page colour out."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "open_handouts",
+  "description": "Goes to Handouts when the user has another tool of Scriptorium open. Ask them first: they may be working there.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ }
+]

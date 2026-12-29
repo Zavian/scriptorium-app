@@ -47,7 +47,7 @@ fn answer(app: &App, mut request: tiny_http::Request, port: u16) {
     };
     let since = header("If-Modified-Since");
     let (method, url) = (request.method().to_string(), request.url().to_string());
-    if url.starts_with("/api/diorama/") && !own_page {
+    if (method == "POST" || url.starts_with("/api/diorama/")) && !own_page {
         let refused = tiny_http::Response::from_string("{\"error\":\"This endpoint only answers the app’s own pages.\"}").with_status_code(403);
         let _ = request.respond(refused);
         return;

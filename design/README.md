@@ -20,3 +20,25 @@
 ## Still to draw
 
 The colour picker, the font panel and font browser, the export window, start screens, brush settings (nothing selected), and Variables in number boxes.
+
+## Characters (asked for on 2026-12-29, not built)
+
+Save someone's writing in Handouts and use it again, because the same people write often. Drawn as `M-Characters` in `directions/`.
+
+- Asked for: a character keeps the settings of their writing.
+- Proposed, not agreed yet: that means font, size, spacing and ink. Characters are there in every project. Changing the writing of a character asks whether it is for them everywhere or only for this text.
+
+## The windows and settings (drawn and approved on 2026-12-29)
+
+Row W in `directions/lib.mjs`: brush settings, variables, sun and heights, 3D model, the two exports, colour picker, all fonts.
+
+- Every number can use a variable: click the number to open the list. Not drawn: a number without one.
+- Fonts is a full window inside Handouts, not a tool of its own, so the menu at the top left has three tools.
+- Not drawn: settings of the other brushes, terraces, masks and effects, the menu behind the gear, messages when something goes wrong.
+
+## Size (approved on 2026-12-29)
+
+The first drawings were 1440 x 900 and far too big on a normal screen. The M screens are now drawn at 1920 x 1080, with the parts at three quarters: tool buttons 48 x 51, round buttons 36, main buttons 42 high, the card on the left 256 wide, text 12 to 14 and never under 12.
+
+- `SLIM` in `directions/m.mjs` is the one number behind it. The app needs the same: one value every part is sized from, so it can be a setting.
+- `m-1440.mjs` is the earlier, bigger version.

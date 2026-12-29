@@ -288,7 +288,7 @@ export function createField(map, saved = [], named = []) {
 
     // --- areas ---------------------------------------------------------------
 
-    /** Every area, bottom first: `{id, rings, height, slope, sides, tint}`, what shapes.js calls its form,
+    /** Every area, bottom first: `{id, name, rings, height, slope, sides, tint}`, what shapes.js calls its form,
      *  and once stepped in the `outer` edge it had and how many pixels `inward` it went. */
     get areas() {
       return items.filter((item) => item.kind === 'area');
@@ -300,10 +300,10 @@ export function createField(map, saved = [], named = []) {
      * many map pixels in from its edge it reaches full height. Unless its `form` is flat
      * `height` is where it starts, and `rise` how far it goes up from there.
      */
-    addArea({ rings, height, slope, sides = 'rock', tint = null, over = null, outer = null, inward = 0, links = {}, ...form }) {
-      const area = shaped({ kind: 'area', id: newId('area'), rings, height, slope, sides, tint, outer, inward, links, ...PLAIN, ...form });
+    addArea({ name = '', rings, height, slope, sides = 'rock', tint = null, over = null, outer = null, inward = 0, links = {}, merge = null, ...form }) {
+      const area = shaped({ kind: 'area', id: newId('area'), name, rings, height, slope, sides, tint, outer, inward, links, ...PLAIN, ...form });
       const at = items.findIndex((item) => over !== null && item.id === over);
-      return { id: area.id, box: replace(at < 0 ? [...items, area] : items.toSpliced(at + 1, 0, area), area.box) };
+      return { id: area.id, box: replace(at < 0 ? [...items, area] : items.toSpliced(at + 1, 0, area), area.box, merge) };
     },
     /** @param {*} [merge] Edits in a row with the same one are a single undo step. */
     editArea(id, patch, merge = null) {
@@ -329,9 +329,63 @@ export function createField(map, saved = [], named = []) {
       });
       return replace(list, box ?? { left: 0, top: 0, right: 0, bottom: 0 }, merge, next);
     },
-    removeArea(id) {
-      const old = field.area(id);
-      return old && replace(items.filter((item) => item !== old), old.box);
+    /** Several at once, as one step. @param {Map<string, Object>} patches What changes, by id. */
+    editAreas: (patches, merge = null) => field.setVariables(variables, patches, merge),
+    removeAreas(ids) {
+      const old = items.filter((item) => item.kind === 'area' && ids.includes(item.id));
+      return old.length ? replace(items.filter((item) => !old.includes(item)), old.reduce((box, item) => grow(box, item.box), null)) : null;
+    },
+    /**
+     * An outline inside another stands on it, whichever was drawn first. Call it after one
+     * was drawn, moved or reshaped. What would now be buried is lifted by the ground it got;
+     * what stands out by itself keeps its height, and a pit stays a pit.
+     * @returns {?Object} What changed, or null.
+     */
+    settle(id, merge = null) {
+      const area = field.area(id);
+      if (!area) return null;
+      const at = (list, item) => list.indexOf(item);
+      let next = items;
+      const inIt = field.areas.filter((one) => one !== area && isInside(one, area));
+      const under = field.areas.findLast((one) => at(items, one) > at(items, area) && isInside(area, one));
+      const lift = (moved, onto) => {
+        const rest = next.filter((item) => !moved.includes(item));
+        next = rest.toSpliced(rest.indexOf(onto) + 1, 0, ...moved);
+      };
+      let moved = [];
+      if (under) lift((moved = [area, ...inIt].filter((one) => at(items, one) < at(items, under)).sort((a, b) => at(items, a) - at(items, b))), under);
+      const buried = inIt.filter((one) => at(next, one) < at(next, area));
+      if (buried.length) lift(buried, area);
+      moved = next.filter((item) => moved.includes(item) || buried.includes(item));
+      if (!moved.length) return null;
+      let box = null;
+      for (const one of moved) {
+        const own = one.height - groundOf(one, items);
+        const ground = groundOf(one, next);
+        box = grow(box, one.box);
+        if ((own > 0.05 || one.form !== 'flat') && one.height < ground + 0.05) {
+          next = next.map((item) => (item === one ? { ...one, ...lifted(one, ground + Math.max(0, own)) } : item));
+        }
+      }
+      return replace(next, box, merge);
+    },
+    /** How far an area stands out of what is under it. */
+    ownHeight(id) {
+      const area = field.area(id);
+      return tenth(Math.max(0, area.height - groundOf(area, items)));
+    },
+    /** Puts an area on top of everything at a height, and what stands on it goes along. */
+    stand(id, { height, dx = 0, dy = 0, links }) {
+      const area = field.area(id);
+      const moved = items.filter((one) => one === area || (one.kind === 'area' && items.indexOf(one) > items.indexOf(area) && isInside(one, area)));
+      const move = (ring) => ring?.map((p) => ({ x: p.x + dx, y: p.y + dy })) ?? null;
+      let box = null;
+      const placed = moved.map((one) => {
+        const next = patched(one, { ...lifted(one, one.height + height - area.height), ...((dx || dy) && { rings: one.rings.map(move), outer: move(one.outer) }), ...(one === area && links && { links }) });
+        box = grow(grow(box, one.box), next.box);
+        return next;
+      });
+      return replace([...items.filter((item) => !moved.includes(item)), ...placed], box);
     },
     /** Over everything else, the painting on it included. */
     raiseArea(id) {
@@ -363,11 +417,7 @@ export function createField(map, saved = [], named = []) {
     },
 
     /** The heights as they would be without one area, to look for ledges that are not its own. */
-    without(id) {
-      const out = new Float32Array(heights.length);
-      compose(everything(), out, items.filter((item) => item.id !== id));
-      return out;
-    },
+    without: (...ids) => heightsOf(items.filter((item) => !ids.includes(item.id))),
 
     /**
      * The nearest place, painted ones too, where the ground drops off a ledge.
@@ -422,7 +472,7 @@ export function createField(map, saved = [], named = []) {
     /** What to save: areas as they are, paint cut down to the part that has any. */
     save: () =>
       items.map((item) => {
-        if (item.kind === 'area') return { kind: 'area', rings: item.rings, height: item.height, slope: item.slope, sides: item.sides, tint: item.tint, outer: item.outer, inward: item.inward, links: item.links, ...formOf(item) };
+        if (item.kind === 'area') return { kind: 'area', name: item.name, rings: item.rings, height: item.height, slope: item.slope, sides: item.sides, tint: item.tint, outer: item.outer, inward: item.inward, links: item.links, ...formOf(item) };
         let box = null;
         for (let i = 0; i < item.cover.length; i += 1) {
           if (item.cover[i] === 0 && item.sides[i] === 0) continue;
@@ -434,7 +484,7 @@ export function createField(map, saved = [], named = []) {
   };
 
   items = saved.map((item) => {
-    if (item.kind === 'area') return shaped({ sides: 'rock', tint: null, outer: null, inward: 0, links: {}, ...PLAIN, ...item, id: newId('area') });
+    if (item.kind === 'area') return shaped({ name: '', sides: 'rock', tint: null, outer: null, inward: 0, links: {}, ...PLAIN, ...item, id: newId('area') });
     const paint = blankPaint();
     paste(item.cover, paint.cover, item.box);
     paste(item.value, paint.value, item.box);
@@ -515,6 +565,39 @@ export function createField(map, saved = [], named = []) {
     const width = box.right - box.left + 1;
     const place = (i) => ({ x: (box.left + (i % width)) / sx, y: (box.top + Math.floor(i / width)) / sy });
     return { ...area, box, mask, merlon: crown, lift: liftOf(area, mask, field.cell, place, () => distanceIn(mask, width, box.bottom - box.top + 1)) };
+  }
+
+  function heightsOf(list) {
+    const out = new Float32Array(heights.length);
+    compose(everything(), out, list);
+    return out;
+  }
+  /** The height of what an area stands on in a stack. */
+  const groundOf = (area, list) => field.levelIn(area.rings, heightsOf(list.slice(0, list.indexOf(area))));
+  const tenth = (height) => Math.round(clamp(height, 0, MAX_HEIGHT) * 10) / 10;
+
+  /** Moved up or down as a whole. Linked to a variable, it stays linked, that much further off. */
+  function lifted(area, to) {
+    const height = tenth(to);
+    const link = area.links.height;
+    return { height, links: link ? { ...area.links, height: { ...link, offset: Number((link.offset + height - area.height).toFixed(2)) } } : area.links };
+  }
+
+  /** Whether an area is inside a larger one. Sharing an edge is still inside. */
+  function isInside(small, large) {
+    const [a, b] = [small.box, large.box];
+    if (a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top) return false;
+    const count = (mask) => mask.reduce((sum, cover) => sum + (cover > 0), 0);
+    const width = a.right - a.left + 1;
+    let shared = 0;
+    small.mask.forEach((cover, i) => {
+      if (cover === 0) return;
+      const [col, row] = [a.left + (i % width), a.top + Math.floor(i / width)];
+      if (col < b.left || col > b.right || row < b.top || row > b.bottom) return;
+      shared += large.mask[(row - b.top) * (b.right - b.left + 1) + col - b.left] > 0;
+    });
+    const own = count(small.mask);
+    return own > 0 && shared >= own * 0.95 && own < count(large.mask) * 0.95;
   }
 
   /** Works the heights out again, for one part of the grid. */
@@ -705,7 +788,7 @@ export function itemsFromLayers(shapes, map) {
     const rings = [shape.points, ...(shape.holes ?? [])].map((ring) => ring.map(({ x, y }) => ({ x, y })));
     const height = clamp(top, 0, MAX_HEIGHT);
     if (surface.top !== 'ramp') {
-      items.push({ kind: 'area', rings, height, slope: surface.top === 'hill' ? surface.width : 0, sides: surface.side });
+      items.push({ kind: 'area', name: shape.name ?? '', rings, height, slope: surface.top === 'hill' ? surface.width : 0, sides: surface.side });
       continue;
     }
     const box = { left: 0, top: 0, right: field.cols - 1, bottom: field.rows - 1 };

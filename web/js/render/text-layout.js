@@ -24,7 +24,7 @@
  *    model and IME support on canvas.
  */
 
-import { cssFamilyFor } from '../font-loader.js';
+import { cssFamilyFor, fontOfFace, fontReady } from '../font-loader.js';
 
 /** Logged once, not per frame. */
 let warnedAboutLetterSpacing = false;
@@ -51,8 +51,26 @@ function getMeasuringContext() {
  * fake bold on top of a real one.
  */
 export function fontStringFor(style) {
-  const family = style.fontFaceId ? `"${cssFamilyFor(style.fontFaceId)}"` : style.fallbackFamily;
-  return `${style.size}px ${family}`;
+  return `${style.size}px ${familyFor(style)}`;
+}
+
+/** Font -> what stands in for it until its file is here. */
+const standIns = new Map();
+
+/** Whether a text would be drawn in a font that is not here yet, with nothing better known. */
+export const needsStandIn = (style) => Boolean(style.fontFaceId) && fontReady(fontOfFace(style.fontFaceId)) === null && !standIns.has(style.fontFaceId);
+
+/** A text keeps the look it had until its new font can be drawn, so choosing one never flashes a plain font. */
+export function standIn(style, before) {
+  standIns.set(style.fontFaceId, familyFor(before));
+}
+
+/** The CSS family a text is written in right now. */
+export function familyFor(style) {
+  const { fontFaceId } = style;
+  if (!fontFaceId) return style.fallbackFamily;
+  if (fontReady(fontOfFace(fontFaceId)) === null && standIns.has(fontFaceId)) return standIns.get(fontFaceId);
+  return `"${cssFamilyFor(fontFaceId)}"`;
 }
 
 /** Puts a resolved text style onto a context, ready to measure or to draw. */

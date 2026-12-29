@@ -200,6 +200,9 @@ export function createStore() {
 
     // --- transactions ------------------------------------------------------
 
+    get inTransaction() {
+      return transaction !== null;
+    },
     /** Starts a gesture: everything until `commit()` is one undo step. */
     begin(label) {
       if (transaction) return;
@@ -393,7 +396,7 @@ export function createStore() {
     let variant;
     change('create variant', () => {
       variant = createHandout({
-        name: `${source.name} — ${preset?.name ?? 'variant'}`,
+        name: `${source.name}, ${preset?.name ?? 'variant'}`,
         contentId: source.contentId,
         presetId,
         position: nextHandoutPosition(doc.handouts, source.size.width),

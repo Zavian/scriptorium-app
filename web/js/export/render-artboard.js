@@ -44,11 +44,8 @@ import { assetsReady } from '../model/assets.js';
  */
 const compositor = createCompositor();
 
-/** Export scales offered in the UI. Screen resolution only -- decision 4. */
-export const EXPORT_SCALES = [
-  { value: 1, label: '1× (actual size)' },
-  { value: 2, label: '2× (retina / for shrinking)' },
-];
+/** How many pixels one of the page becomes. 1 is actual size. */
+export const EXPORT_SCALES = [1, 2, 3, 4];
 
 /** Every host face id a resolved scene draws with. */
 export function faceIdsIn(scenes) {

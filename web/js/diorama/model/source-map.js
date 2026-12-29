@@ -66,7 +66,7 @@ export async function loadSourceMapFromBlob(blob, name) {
  */
 export async function loadSourceMapFromUrl(url, name = fileStem(url)) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`the server answered ${response.status} for ${url}`);
+  if (!response.ok) throw new Error(`the picture was not found (${response.status})`);
   return loadSourceMapFromBlob(await response.blob(), name);
 }
 

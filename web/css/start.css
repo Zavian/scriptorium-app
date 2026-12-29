@@ -1,0 +1,147 @@
+/* The start screen: three cards over a castle. */
+
+body {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: linear-gradient(rgba(12, 14, 18, 0.45), rgba(12, 14, 18, 0.45)), var(--page) url('/assets/start/castle.jpg') center / cover no-repeat fixed;
+}
+
+.start {
+  display: grid;
+  gap: 1.5rem;
+  width: min(88.5rem, 100vw - 4rem);
+  padding: calc(2rem + var(--bar)) 0 2rem;
+}
+
+.start > .between .title {
+  font-size: 4.5rem;
+  text-shadow: 0 0.2rem 1.6rem rgba(0, 0, 0, 0.6);
+}
+
+.start-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.start-card {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: 2.4rem;
+  min-height: min(42rem, 100vh - 20rem - var(--bar));
+  padding: 2rem;
+  border-radius: 2.7rem;
+}
+
+.start-card > .logo {
+  width: 12rem;
+  height: 12rem;
+}
+
+.start-card > .logo,
+.start-card > .logo + div {
+  margin-left: 0.7rem;
+}
+
+/* What you were working on, fading into the card. */
+.start-look {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 55%;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  overflow: hidden;
+  mask: linear-gradient(#000 45%, transparent);
+}
+
+.start-look > div {
+  height: 100%;
+  background: center / cover;
+  transition: scale 420ms var(--ease);
+}
+
+.has-look {
+  overflow: hidden;
+}
+
+.has-look:is(:hover, :focus-within) > .start-look > div {
+  scale: 1.04;
+}
+
+.has-look > div:not(.start-look) {
+  position: relative;
+}
+
+.start-name {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.start-name > .logo {
+  flex: none;
+  width: 4.2rem;
+  height: 4.2rem;
+}
+
+.has-look .title {
+  text-shadow: 0 0.1rem 1.2rem var(--bg);
+}
+
+.start-card .title {
+  font-size: 4rem;
+}
+
+.start-card .note {
+  margin-top: 0.4rem;
+  font-size: 1.4rem;
+}
+
+.start-ways {
+  display: grid;
+  gap: 0.75rem;
+  /* As tall with one way in as with two, so the three names stay in line. */
+  min-height: 10rem;
+  align-content: end;
+  margin-top: 1.6rem;
+}
+
+.start-ways .answer {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 2.6rem;
+  color: var(--on);
+  text-decoration: none;
+}
+
+.start-ways .answer > span {
+  display: grid;
+}
+
+.start-open {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start-ways .answer:hover {
+  background: var(--hi-up);
+}
+
+.start-drop {
+  font-size: 1.4rem;
+  font-weight: 600;
+  text-shadow: 0 0.1rem 0.8rem rgba(0, 0, 0, 0.8);
+}
+
+/* The three come in one after the other, once. */
+.start-card:nth-child(2) {
+  transition-delay: 60ms;
+}
+
+.start-card:nth-child(3) {
+  transition-delay: 120ms;
+}

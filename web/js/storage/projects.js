@@ -7,7 +7,7 @@
  * level -- a `Document` is a canvas of handouts (docs/data-model.md) -- so this is
  * NOT a new model layer. A project IS a document. What was missing was storage
  * for more than one of them and a way to switch, and that is this module and
- * ui/project-switcher.js.
+ * handouts/projects-window.js.
  *
  * Content/preset separation (decision 5) is untouched: nothing below looks
  * inside a document. A project is a bundle in, a bundle out.

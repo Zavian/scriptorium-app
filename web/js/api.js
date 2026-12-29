@@ -37,3 +37,19 @@ export async function setFamilyCategory(family, category) {
   }
   return response.json();
 }
+
+/** The free fonts that can be added, from the internet. */
+export async function fetchMoreFonts() {
+  const response = await fetch('/api/fonts/more');
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+
+/** Puts one of them on this PC, or takes it off again. @returns {Promise<{family?: string}>} */
+export async function addFont(id, { remove = false } = {}) {
+  const response = await fetch('/api/fonts/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, remove }) });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}

@@ -23,6 +23,9 @@
  */
 
 const DEFAULT_OVERSCAN = 4;
+/** How many screens `onNear` looks ahead, and back. */
+const AHEAD = 3;
+const BACK = 1;
 
 /**
  * @param {Object} options
@@ -30,8 +33,10 @@ const DEFAULT_OVERSCAN = 4;
  * @param {(item: *, index: number) => HTMLElement} options.renderRow
  * @param {(item: *, index: number) => number} [options.rowHeight] Defaults to 32px.
  * @param {number} [options.overscan] Rows built beyond each edge of the viewport.
+ * @param {(items: Array) => void} [options.onNear] Told on every move what is on screen and near it,
+ *   the most wanted first: what is seen, then where the list is going, then where it came from.
  */
-export function createVirtualList({ container, renderRow, rowHeight = () => 32, overscan = DEFAULT_OVERSCAN }) {
+export function createVirtualList({ container, renderRow, rowHeight = () => 32, overscan = DEFAULT_OVERSCAN, onNear = null }) {
   const spacer = document.createElement('div');
   spacer.className = 'vlist-spacer';
   spacer.style.position = 'relative';
@@ -46,6 +51,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
   const mounted = new Map();
   let frameRequested = false;
   let lastRange = { first: -1, last: -1 };
+  let lastTop = 0;
+  let down = true;
 
   function measure() {
     offsets = new Array(rows.length + 1);
@@ -82,6 +89,19 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
     return { first, last };
   }
 
+  function tellNear() {
+    if (!onNear || rows.length === 0) return;
+    const top = container.scrollTop;
+    if (top !== lastTop) down = top > lastTop;
+    lastTop = top;
+    const first = indexAtOffset(top);
+    const last = Math.min(rows.length - 1, indexAtOffset(top + (container.clientHeight || 1)));
+    const screen = last - first + 1;
+    const below = rows.slice(last + 1, last + 1 + screen * (down ? AHEAD : BACK));
+    const above = rows.slice(Math.max(0, first - screen * (down ? BACK : AHEAD)), first).reverse();
+    onNear([...rows.slice(first, last + 1), ...(down ? [...below, ...above] : [...above, ...below])]);
+  }
+
   function mount(index) {
     const element = renderRow(rows[index], index);
     element.style.position = 'absolute';
@@ -96,6 +116,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
 
   function paint() {
     frameRequested = false;
+    // Before the rows are made, so each finds its font already on the way.
+    tellNear();
     const { first, last } = visibleRange();
     for (const [index, element] of mounted) {
       if (index < first || index > last) {

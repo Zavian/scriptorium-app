@@ -4,7 +4,6 @@
 use crate::{exports, names, Reply};
 use serde_json::{json, Value};
 use std::path::Path;
-use std::time::Duration;
 
 const URL: &str = "https://upload.zaes.dev/upload";
 
@@ -13,9 +12,26 @@ pub fn key(file: &Path) -> Option<String> {
     std::env::var("ZAES_API_KEY").ok().and_then(clean).or_else(|| std::fs::read_to_string(file).ok().and_then(clean))
 }
 
+/// Keeps a key the user typed, or forgets it when there is none.
+pub fn keep_key(file: &Path, typed: &str) -> Reply {
+    let typed = typed.trim();
+    if typed.len() > 500 || typed.chars().any(|one| !one.is_ascii_graphic()) {
+        return Reply::error(400, "That does not look like a key");
+    }
+    let done = if typed.is_empty() {
+        std::fs::remove_file(file).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) })
+    } else {
+        file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(file, typed))
+    };
+    match done {
+        Ok(()) => Reply::json(200, &json!({ "ok": true, "configured": key(file).is_some() })),
+        Err(error) => Reply::error(500, &format!("The key could not be kept: {error}")),
+    }
+}
+
 pub fn send(key_file: &Path, bytes: &[u8], name: &str, folder: Option<&str>, target: Option<&str>) -> Reply {
     let Some(key) = key(key_file) else {
-        return Reply::error(503, "No zaes.dev API key configured (ZAES_API_KEY or .secrets/zaes-api-key.txt).");
+        return Reply::error(503, "There is no zaes.dev key yet");
     };
     if bytes.len() > exports::MAX_BYTES {
         return Reply::error(413, "PNG too large");
@@ -38,13 +54,7 @@ pub fn send(key_file: &Path, bytes: &[u8], name: &str, folder: Option<&str>, tar
     body.extend(bytes);
     body.extend(format!("\r\n--{boundary}--\r\n").bytes());
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(120)))
-        .http_status_as_error(false)
-        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
-        .build()
-        .into();
-    let sent = agent.post(URL).header("Authorization", format!("Bearer {key}")).content_type(format!("multipart/form-data; boundary={boundary}")).send(&body[..]);
+    let sent = crate::net::agent(120).post(URL).config().http_status_as_error(false).build().header("Authorization", format!("Bearer {key}")).content_type(format!("multipart/form-data; boundary={boundary}")).send(&body[..]);
     let mut answer = match sent {
         Ok(answer) => answer,
         Err(error) => return Reply::error(502, &format!("upload.zaes.dev unreachable: {error}")),
@@ -57,5 +67,22 @@ pub fn send(key_file: &Path, bytes: &[u8], name: &str, folder: Option<&str>, tar
         }
         _ if status == 401 => Reply::error(502, "upload.zaes.dev: the API key was refused"),
         _ => Reply::error(502, &format!("upload.zaes.dev: {}", body["error"].as_str().map_or(format!("HTTP {status}"), str::to_string))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_kept_trimmed_and_forgotten_again() {
+        let file = std::env::temp_dir().join(format!("scriptorium-key-{}", std::process::id())).join("key.txt");
+        assert_eq!(keep_key(&file, "  made-up_1.2  ").status, 200);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "made-up_1.2");
+        assert_eq!(keep_key(&file, "two\nlines").status, 400);
+        assert_eq!(keep_key(&file, "").status, 200);
+        assert!(!file.exists());
+        assert_eq!(keep_key(&file, "").status, 200);
+        let _ = std::fs::remove_dir(file.parent().unwrap());
     }
 }

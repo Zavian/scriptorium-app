@@ -2,10 +2,11 @@
 
 use super::classify::{self, Kind};
 use super::sfnt::{self, Numbers};
-use super::FontFile;
+use super::{woff2, FontFile};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use std::fs::File;
+use std::io::Cursor;
 use std::path::PathBuf;
 
 pub struct Face {
@@ -27,18 +28,23 @@ pub struct Face {
 }
 
 pub fn read_file(info: &FontFile) -> (Vec<Face>, Vec<String>) {
-    let mut file = match File::open(&info.path) {
-        Ok(file) => file,
-        Err(error) => return (Vec::new(), vec![error.to_string()]),
+    let read = if info.ext == ".woff2" {
+        std::fs::read(&info.path).map_err(|error| error.to_string()).and_then(|bytes| woff2::plain_tables(&bytes)).map(|font| read_from(&mut Cursor::new(font), info))
+    } else {
+        File::open(&info.path).map_err(|error| error.to_string()).map(|mut file| read_from(&mut file, info))
     };
-    let members = match sfnt::members(&mut file) {
+    read.unwrap_or_else(|why| (Vec::new(), vec![why]))
+}
+
+fn read_from(file: &mut impl sfnt::Source, info: &FontFile) -> (Vec<Face>, Vec<String>) {
+    let members = match sfnt::members(file) {
         Ok(members) => members,
         Err(why) => return (Vec::new(), vec![why]),
     };
     let collection = members.len() > 1 || info.ext == ".ttc" || info.ext == ".otc";
     let (mut faces, mut errors) = (Vec::new(), Vec::new());
     for (index, member) in members.iter().enumerate() {
-        match read_face(&mut file, info, member, collection.then_some(index)) {
+        match read_face(file, info, member, collection.then_some(index)) {
             Ok(face) => faces.push(face),
             Err(why) => errors.push(why),
         }
@@ -57,7 +63,7 @@ fn weight_name(weight: u16) -> String {
     if nearest * 100 == weight { name.into() } else { format!("{name} ({weight})") }
 }
 
-fn read_face(file: &mut File, info: &FontFile, member: &sfnt::Member, collection_index: Option<usize>) -> Result<Face, String> {
+fn read_face(file: &mut impl sfnt::Source, info: &FontFile, member: &sfnt::Member, collection_index: Option<usize>) -> Result<Face, String> {
     const WIDTHS: [&str; 9] = ["Ultra Condensed", "Extra Condensed", "Condensed", "Semi Condensed", "Normal", "Semi Expanded", "Expanded", "Extra Expanded", "Ultra Expanded"];
     let tables = sfnt::tables(file, member.offset)?;
     let mut table = |tag, least| sfnt::table(file, &tables, tag).map(|bytes| Some(bytes).filter(|bytes| bytes.len() >= least));

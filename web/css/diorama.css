@@ -1,664 +1,181 @@
-/*
- * diorama.css -- only what the diorama workspace needs on top of the shared
- * chrome.
- *
- * app.css owns the design tokens, editor.css owns the toolbar, sidebars, panels,
- * fields and buttons. Both are loaded before this file and both are used as-is:
- * the shape rows are `.layer-row`, the height box is a `.field`, the toolbar is
- * an `.editor-bar`. That is the reuse that matters -- if this workspace grew its
- * own palette and its own button, the app would start looking like two apps, and
- * the note at the top of app.css says exactly that.
- *
- * Stage 4 added two blocks at the bottom -- the Properties panel's grouping and
- * parameter diagrams, and the export dialog -- which are genuinely specific to this
- * workspace and have no counterpart in the handout editor. They still use the
- * shared tokens for every colour and radius; nothing here invents a palette.
- */
+/* diorama.css -- only what the Diorama has and no other tool does. The rest is ui.css. */
 
-/* The grid columns and the toolbar's wrapping both live in shell.css now, shared
-   with the handout editor (CLAUDE.md decision 40). The wrap rule that used to be
-   here -- "a hidden control is worse than an ugly second row" -- moved with them
-   and now applies to both pages, which is where it always belonged. */
-
-/* The tool switcher is in
-   editor.css, not here: both pages load that file and both need the style, and a
-   rule that only one of two users of a class can see is how a component ends up
-   styled twice. */
-
-/*
- * The status line sits over the canvas, bottom-left.
- *
- * `pointer-events: none` is load-bearing: everything it says is about a gesture
- * in progress, so it must never be the thing that swallows the click that ends
- * that gesture. It is also why it is not a button or a dismissible toast -- there
- * is nothing to interact with.
- */
-.status-line {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  /* As wide as its message. A full-width bar covered the foot of the map. */
-  width: fit-content;
-  max-width: calc(100% - 24px);
-  margin: 0;
-  pointer-events: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  min-height: 18px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-.status-line:not(:empty) {
-  background: rgba(16, 17, 23, 0.82);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 10px;
-  color: var(--text);
-}
-
-/* --- Properties: one group per tool, the active one first ------------------
- *
- * Decision 29. The panel used to show every control at once in a fixed order,
- * which is why Emanuele never noticed it was relevant while drawing. The ordering
- * is done in JS (ui/shape-inspector.js); this is only what "active" looks like.
- * The left border and the badge are deliberately quiet -- the group is already at
- * the top, and a loud highlight on a panel you are not looking at is noise.
- */
-
-.param-group {
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  margin-top: 12px;
-}
-
-.param-group:first-of-type {
-  border-top: 0;
-  margin-top: 0;
-}
-
-.param-group.is-active {
-  border-left: 2px solid var(--accent);
-  border-top: 0;
-  padding-left: 10px;
-  margin-left: -12px;
-}
-
-/* An inactive group is one quiet line. See the note on `group()` in
-   ui/shape-inspector.js: collapsing them is what keeps the primary export button
-   above the fold now that every field carries a diagram. */
-.param-group.is-collapsed > summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 0;
-}
-
-.param-group.is-collapsed > summary:hover {
-  color: var(--text);
-}
-
-.param-group h3 {
-  margin: 0 0 6px;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.param-group-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-.param-group-when {
-  margin-top: -4px;
-}
-
-.panel-map-line {
-  margin-bottom: 10px;
-}
-
-/* --- parameter diagrams ----------------------------------------------------
- *
- * Generated per field from its current value (ui/param-diagrams.js). The width is
- * `100%` with `height: auto` so the SVG scales with the sidebar rather than being
- * clipped at 300px, and `display: block` because an inline SVG otherwise sits on
- * the text baseline and leaves a few pixels of gap nobody asked for.
- */
-
-.param-diagram-wrap {
-  margin: 6px 0 2px;
+/* A setting that is hard to picture, drawn from its own value (js/diorama/ui/param-diagrams.js). */
+.explain {
+  display: grid;
+  gap: 0.6rem;
+  min-height: 10.5rem;
+  align-content: start;
 }
 
 .param-diagram {
+  --text: var(--ink);
+  --text-muted: var(--dim);
+  --accent: var(--hi);
+  --info: #7fb2e8;
+  --bg-sunken: var(--well);
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
 }
 
 .param-diagram text {
-  font-family: var(--ui-font);
-  font-size: 9px;
+  font: 700 9px var(--ui-font);
 }
 
-/* The long reasoning, folded away. It is not deleted -- a measured default with no
-   record of the measurement gets changed on a hunch by the next session. */
-.param-why,
-.param-details {
-  margin: 6px 0 0;
+.layer-more {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.param-why > summary,
-.param-details > summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  font-size: 12px;
+.layer-more .drawn {
+  width: 3.4rem;
+  height: 3.4rem;
 }
 
-.param-why > summary:hover,
-.param-details > summary:hover {
-  color: var(--text);
+#shape-sits-on-pick {
+  margin-left: -0.3rem;
 }
 
-.param-why p {
-  margin: 4px 0 0;
+/* --- saving the layers --------------------------------------------------------------- */
+
+.export-window {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28.5rem;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 2.4rem;
+  height: min(60rem, 100%);
 }
 
-/* --- the export dialog -----------------------------------------------------
- *
- * Modal while it runs, because an export must not have the document changed under
- * it. The thumbnails are the point of the whole panel; see ui/export-panel.js.
- */
-
-.export-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 9, 12, 0.6);
+.export-window > .round-button {
+  position: absolute;
+  top: 2.1rem;
+  right: 2.1rem;
+  z-index: 1;
 }
 
-.export-dialog {
-  width: min(520px, calc(100vw - 48px));
-  max-height: calc(100vh - 80px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px 20px 16px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+.export-window > .body {
+  padding: 4.8rem 0 0;
+  gap: 1.35rem;
 }
 
-.export-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.export-destination .field {
-  margin: 0;
-}
-
-.hint.is-problem {
-  color: var(--warn);
+.export-side {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
 }
 
 .export-list {
-  flex: 1 1 auto;
-  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  align-content: start;
+  gap: 0.75rem;
+  margin-top: 1.35rem;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .export-row {
+  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
-  border-radius: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.6rem;
+  padding: 0.75rem;
+  border-radius: 1.5rem;
+  background: var(--tile);
 }
 
-.export-row.is-writing {
-  background: var(--accent-soft);
+.export-row .small-button {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.2rem;
+  opacity: 0;
 }
 
-.export-row.is-failed {
-  background: rgba(214, 145, 60, 0.14);
+.export-row:hover .small-button,
+.export-row .small-button:focus-visible {
+  opacity: 1;
 }
 
-/* The thumbnail is a real canvas holding the exported PNG over magenta. The
-   checker backdrop behind it is what an empty slot shows, so "not yet" and
-   "blank layer" never look the same.
-
-   SQUARE, and bigger than stage 4's 54x74. The portrait box matched a thumbnail
-   of the whole map; stage 5 crops each one to its own layer, which is as often a
-   long wall as a tall tower, and there is now detail in there worth the pixels.
-   Must agree with THUMB_W/THUMB_H in ui/export-panel.js -- the canvas is sized
-   in JS and this only reserves the slot, so a mismatch shows as a gap. */
-.export-thumb,
-.export-thumb-empty {
-  width: 72px;
-  height: 72px;
-  border-radius: 4px;
-  overflow: hidden;
-  background:
-    repeating-conic-gradient(var(--bg) 0% 25%, var(--bg-raised) 0% 50%) 50% / 12px 12px;
+.export-thumb {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  height: 16.2rem;
+  border-radius: 1.2rem;
+  background: #f3f0fb;
 }
 
 .export-thumb canvas {
-  display: block;
+  max-width: 100%;
+  height: 16.2rem;
 }
 
-.export-row-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.export-row-name {
-  font-size: 12px;
+.export-row-name,
+.export-row-height {
+  padding: 0.75rem 0.3rem 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.export-row-height {
+  font-weight: 800;
 }
 
 .export-row-detail {
-  font-size: 12px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  grid-column: 1 / -1;
+  padding: 0 0.3rem;
+  color: var(--dim);
 }
 
-.export-row-status {
-  font-size: 12px;
-  color: var(--text-muted);
+.export-row-detail:empty {
+  display: none;
 }
 
-.export-row.is-written .export-row-status {
-  color: var(--ok);
-}
-
-.export-row.is-failed .export-row-status {
+.export-row-detail.is-problem,
+.export-where.is-problem {
   color: var(--warn);
+}
+
+.export-kinds {
+  grid-template-columns: 1fr 1fr;
+}
+
+.export-kinds .drawn {
+  width: 4.2rem;
+  height: 4.2rem;
+}
+
+.export-where {
+  padding: 0.9rem 1.2rem;
+  border-radius: 1.2rem;
+  background: var(--well);
+  overflow-wrap: anywhere;
+}
+
+.export-fine summary {
+  min-height: 2.7rem;
+  font-weight: 700;
+  color: var(--dim);
+  cursor: pointer;
 }
 
 .export-progress {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--bg-sunken);
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: var(--tile);
   overflow: hidden;
 }
 
-.export-progress-fill {
+.export-progress i {
+  display: block;
   height: 100%;
-  background: var(--accent);
-  transition: width 120ms linear;
+  background: var(--hi);
 }
 
-.export-dialog .button {
-  padding: 6px 13px;
-  font-size: 13px;
-}
-
-.export-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-/* The destination row: the path, then the two buttons that act on it. `flex-wrap`
-   because a configured path can be long and the buttons must not be pushed off the
-   dialog -- the stage 2 lesson about a primary action cut in half at the bottom of
-   the sidebar, in a narrower box. */
-.export-destination-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-/* --- the choice dialog -----------------------------------------------------
- *
- * ui/choice-dialog.js. It reuses `.export-overlay` and `.export-dialog` on purpose
- * (one app, one modal); these rules are only the parts an export dialog has no
- * counterpart for -- a column of buttons whose labels are sentences.
- */
-
-.choice-dialog {
-  width: min(460px, calc(100vw - 48px));
-}
-
-.choice-dialog p {
-  margin: 0;
-}
-
-/* A COLUMN, not a row, and that is the whole layout decision. These buttons carry
-   a label and a one-line consequence ("the layers keep their pixel coordinates"),
-   which cannot be read side by side at 460px. Stacked, the three answers read as
-   three sentences, which is what they are. */
-.choice-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.choice-actions .button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  text-align: left;
-  width: 100%;
-  padding: 8px 10px;
-}
-
-/* The default answer, which is also the one Enter picks — see the note on
-   `data-primary` in choice-dialog.js. The two must agree. */
-.choice-actions .button[data-primary] {
-  border-color: var(--accent);
-}
-
-.choice-label {
-  font-weight: 600;
-}
-
-.choice-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.4;
-  white-space: normal;
-}
-
-.choice-field {
-  /* Full width because the content is a path, and a path in a 180px box shows its
-     first word. `font-family: monospace` for the same reason the export path line
-     is quiet text: a path is read character by character when something is wrong
-     with it. */
-  width: 100%;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-}
-
-/* --- the locked background layer row ---------------------------------------
- *
- * The source map, shown in the layer list as what it is. `.layer-row` and
- * `.is-locked` are both already in editor.css and both are used as-is; what is here
- * is only the separation from the polygon rows above it and the lock badge.
- */
-
-.layer-row.is-background {
-  /* A rule ABOVE it, because it is pinned to the bottom of a top-first list: the
-     line says "everything above this is yours, this is the picture underneath". */
-  border-top: 1px solid var(--border);
-  margin-top: 6px;
-  padding-top: 7px;
-  /* Not `cursor: default` like the others -- clicking it selects nothing, and a
-     pointer that suggests otherwise is a promise the row does not keep. */
-  cursor: default;
-}
-
-.layer-row.is-background .layer-name {
-  font-style: normal;
-}
-
-.layer-lock {
-  /* The lock is a BADGE and not a button, because the lock cannot be turned off --
-     see the note in ui/shapes-panel.js. Styling it as an icon-button would invite
-     the click that does nothing, which is the worst kind of control. */
-  color: var(--text-muted);
-  opacity: 0.7;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 4px;
-}
-
-/* --- the three save states -------------------------------------------------
- *
- * `#save-status` (the browser's autosave) is in editor.css and shared with the
- * handout editor. This is the second indicator, for the project FILE on disk, and
- * it is a button because it does something: it opens the folder it names.
- */
-
-.project-status {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  /* Fixed width for the same reason as `.save-status` (decision 51): "Project
-     file…" while writing must not be narrower than "Project file 20:53:41". */
-  box-sizing: border-box;
-  width: 25ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: right;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  padding: 2px 6px;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.project-status:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.project-status:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.project-status.is-failed {
-  color: var(--warn);
-}
-
-.project-status.is-saving {
-  opacity: 0.7;
-}
-
-/* `#save-status` has `margin-left: auto` and so pushes itself to the end of the
-   toolbar row. With two indicators the auto margin belongs to the FIRST of them,
-   or the second one sits alone on the far right with a gap the width of the bar. */
-.editor-body > .editor-bar .project-status {
-  margin-left: auto;
-}
-
-.editor-body > .editor-bar .project-status + .save-status {
-  margin-left: 0;
-}
-
-/* --- holes in a layer (stage 6, decision 47) ------------------------------ */
-
-.holes-block {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.holes-block h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.hole-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 0 12px;
-}
-
-/* The buttons start on a line of their own, however many there are. */
-.hole-break {
-  flex-basis: 100%;
-}
-
-.hole-row .hole-name {
-  font-weight: 600;
-}
-
-.hole-row input.compact {
-  width: 58px;
-}
-
-/* --- the empty workspace ---------------------------------------------------
- *
- * What there is before a map: the three ways in, on the canvas where the map will
- * be. The whole canvas also takes a dropped file, map or no map.
- */
-
-.canvas-empty {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  padding: 24px;
-  text-align: center;
-}
-
-.canvas-empty h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  text-wrap: balance;
-}
-
-.canvas-empty p {
-  margin: 8px 0 20px;
-  max-width: 52ch;
-  font-size: 14px;
-  color: var(--text-muted);
-  text-wrap: pretty;
-}
-
-.canvas-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-/* Shown while a file is held over the canvas: the frame says "here". */
-.canvas-wrap.is-dropping::after {
-  content: "Drop to open";
-  position: absolute;
-  inset: 12px;
-  z-index: 5;
-  display: grid;
-  place-content: center;
-  border: 2px dashed var(--accent);
-  border-radius: 12px;
-  background: rgba(13, 14, 19, 0.78);
-  color: var(--accent);
-  font-size: 18px;
-  font-weight: 600;
-  pointer-events: none;
-}
-
-/* --- sliders in Properties, the terraces form and the 3D preview ----------- */
-
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.slider-row input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.slider-value {
-  min-width: 44px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-#terraces,
-#surface {
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-#terraces > summary,
-#surface > summary {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.preview3d {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #0d0e13;
-}
-
-.preview3d-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 8px 14px;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border);
-}
-
-.preview3d-bar h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.preview3d-bar .button {
-  padding: 5px 11px;
-  font-size: 13px;
-}
-
-.preview3d-note {
-  margin: 0 auto 0 0;
-}
-
-.preview3d-rise {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.preview3d-rise input[type='number'] {
-  width: 72px;
-}
-
-.preview3d-canvas {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  cursor: grab;
-  touch-action: none;
-  outline-offset: -2px;
-}
-
-.preview3d-canvas:active {
-  cursor: grabbing;
+.export-go {
+  align-self: end;
 }

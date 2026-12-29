@@ -1,0 +1,122 @@
+/* motion.css -- what moves, for every tool. It is there to show what came, what was pressed
+   and what is chosen, and is over in a quarter of a second. "Reduce motion" is at the end of
+   ui.css. */
+
+:root {
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* From one tool to the next: the page crosses over and the icon at the top left stays. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease, ease-out);
+}
+
+.switch-button {
+  view-transition-name: tool;
+}
+
+/* --- what appears --------------------------------------------------------------------------- */
+
+.floating {
+  transition: opacity 160ms ease-out, transform 260ms var(--ease);
+}
+
+@starting-style {
+  .floating {
+    opacity: 0;
+    transform: translateY(0.9rem);
+  }
+
+  /* These come out of the button over them. */
+  .menu-list {
+    transform: translateY(-0.6rem);
+  }
+
+  /* And this out of the card it belongs to. */
+  .beside {
+    transform: translateX(-1.2rem);
+  }
+
+  .modal-veil {
+    opacity: 0;
+  }
+
+  .modal {
+    transform: translateY(1.4rem) scale(0.98);
+  }
+}
+
+.modal-veil {
+  transition: opacity 160ms ease-out;
+}
+
+.modal {
+  transition: transform 300ms var(--ease);
+}
+
+/* The right mouse button is Windows, and Windows does not slide. */
+.press-menu {
+  transition: none;
+}
+
+/* --- what is pressed --------------------------------------------------------------------------- */
+
+.button,
+.round-button,
+.small-button,
+.tool,
+.tile,
+.chip,
+.answer,
+.layer-row,
+.font-row,
+.tab {
+  transition: background-color 110ms ease-out, color 110ms ease-out, scale 180ms var(--ease);
+}
+
+.button:active:enabled,
+.round-button:active:enabled,
+.small-button:active:enabled,
+.tool:active:enabled,
+.tile:active:enabled,
+.chip:active:enabled,
+.answer:active {
+  scale: 0.96;
+}
+
+/* The tool or tile that is chosen gives a small hop. */
+.tool.is-on .drawn,
+.tile.is-on .drawn {
+  animation: hop 300ms var(--ease);
+}
+
+@keyframes hop {
+  from {
+    transform: translateY(0.25rem) scale(0.86);
+  }
+}
+
+/* --- the three signs ----------------------------------------------------------------------------- */
+
+/* Each does what its tool does: hills rise, layers come apart, a page is turned over. */
+.logo * {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 320ms var(--ease);
+}
+
+:is(.start-card, .switch-button, .switcher-row):is(:hover, :focus-within, :focus-visible) {
+  .logo[data-tool='terrain'] .g { transform: scaleY(1.14); }
+  .logo[data-tool='terrain'] .l { transform: scaleY(1.24); }
+  .logo[data-tool='terrain'] .a { transform: translateY(-2px); }
+  .logo[data-tool='diorama'] .l { transform: translateY(-2.5px); }
+  .logo[data-tool='diorama'] .a { transform: translateY(-5px); }
+  .logo[data-tool='diorama'] .g { transform: translateY(1.5px); }
+  .logo[data-tool='handouts'] .g { transform: rotate(-9deg); }
+  .logo[data-tool='handouts'] :is(.l, .a) { transform: translate(1.5px, -1px); }
+}

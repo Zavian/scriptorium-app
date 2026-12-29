@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <title>Scriptorium — editor self-test</title>
-    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/ui.css" />
     <style>
-      body { padding: 16px; }
+      body { padding: 16px; overflow: auto; }
       iframe { width: 1400px; height: 900px; border: 1px solid #2c2f3a; }
       #results { font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
       .pass { color: #5fb87a; }
@@ -14,7 +14,7 @@
   </head>
   <body>
     <h1>Editor self-test</h1>
-    <p class="subtitle">
+    <p class="note">
       Drives a real editor in the frame below with synthetic pointer events and checks what the
       model and the canvas actually did. See <code>web/dev/selftest.js</code>.
     </p>

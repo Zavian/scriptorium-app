@@ -50,10 +50,12 @@ export function createKeyboard(actions) {
     { key: ']', help: 'Brush bigger', run: () => actions.brushSize(1) },
     { key: ']', ctrl: true, help: 'Bring forward', run: () => actions.nudgeOrder(1) },
     { key: '[', ctrl: true, help: 'Send backward', run: () => actions.nudgeOrder(-1) },
-    { key: '0', help: 'Zoom to fit everything', run: () => actions.zoomToFit() },
-    { key: '1', help: 'Zoom to 100%', run: () => actions.zoomTo(1) },
-    { key: '2', help: 'Zoom to the selection', run: () => actions.zoomToSelection() },
-    { key: '3', help: 'Zoom to this handout', run: () => actions.zoomToHandout() },
+    { key: 'd', ctrl: true, help: 'Copy the selected layers', run: () => actions.duplicateSelection() },
+    { key: 'p', help: 'Paper and wear', run: () => actions.addPaper() },
+    ...[1, 2, 3, 4, 5, 6].map((number) => ({ key: String(number), help: 'The tools', run: () => actions.toolByNumber(number) })),
+    { key: 'Home', help: 'Zoom to fit everything', run: () => actions.zoomToFit() },
+    { key: 'z', help: 'Zoom to 100%', run: () => actions.zoomTo(1) },
+    { key: 'z', shift: true, help: 'Zoom to the selection', run: () => actions.zoomToSelection() },
     { key: 'Tab', help: 'Next handout', run: () => actions.cycleHandout(1) },
     { key: 'Tab', shift: true, help: 'Previous handout', run: () => actions.cycleHandout(-1) },
     { key: 'ArrowLeft', help: 'Nudge left (shift: 10px)', run: (e) => actions.nudge(-step(e), 0) },
@@ -83,6 +85,8 @@ export function createKeyboard(actions) {
 
   function onKeyDown(event) {
     if (typingInAField(event.target)) return;
+    // Enter on a button presses the button.
+    if (event.key === 'Enter' && event.target.closest?.('button, a')) return;
     const ctrl = event.ctrlKey || event.metaKey;
 
     for (const shortcut of shortcuts) {

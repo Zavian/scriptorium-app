@@ -8,20 +8,43 @@
  * since at its edge it has no height yet.
  */
 
+import { linePath } from '../ui/drawn.js';
+import { MAX_HEIGHT } from './field.js';
 import { arrowOf, climbs, hasArrow } from './shapes.js';
 
 const GRAB = 9;
 const EDGE = 6;
+/** How near the line of an outline that is not selected yet a click still takes it. */
+const LINE = 8;
+/** The round buttons at both sides of the height: the height of another outline, and a face to stand on. */
+const ROUND = 14;
+const ICONS = { match: linePath('magnet'), stand: linePath('stand') };
 /** How much of its outline the arrow covers. */
 const ARROW = 0.65;
 /** An arrow this close to the way a side runs, or straight across it, goes that way. */
 const SQUARE = Math.PI / 22;
-/** Pale green: the tab's own colour, light enough to show on dark art. */
-const ACCENT = '#bdf59f';
+/** The tool's own colour with its dark line round it, as everywhere else. */
+const ACCENT = '#b9e05a';
+const EDGE_LINE = '#0c2a1b';
+/** Laid over what a click would select, and over the face it would stand on. */
+const NEAR = 'rgba(255, 255, 255, 0.14)';
+const FACE = 'rgba(185, 224, 90, 0.34)';
+/** How long the arrow that sets the height is, in pixels of the screen. */
+const LIFT = 62;
+/** Seen steeper than this from above, up is hardly a direction any more. */
+const LIFT_TILT = 78;
 
 export function createAreas({ getField, view }) {
   let selected = null;
+  /** What is selected along with it. */
+  let more = [];
   let hot = null;
+  /** The outline a click would select. */
+  let near = null;
+  /** While an outline waits for a click on what it should `stand` on or `match`: the ground without it, and what is under the pointer. */
+  let placing = null;
+  /** Where the round buttons by the height were drawn. */
+  let rounds = [];
   let drag = null;
 
   const current = () => getField()?.area(selected) ?? null;
@@ -33,13 +56,77 @@ export function createAreas({ getField, view }) {
     const { middle, way, half } = arrowOf(area);
     return [-ARROW, ARROW].map((by) => ({ x: middle.x + way.x * half * by, y: middle.y + way.y * half * by }));
   };
+  const chosen = () => [selected, ...more].filter((id) => getField()?.area(id));
+  /** The ground the pointer sees. On the side of a cliff that is the top of the cliff. */
+  function seen(sx, sy, heights = getField().heights) {
+    const at = view.pick(sx, sy, heights);
+    if (!at) return null;
+    const { turn, tilt } = view.camera;
+    const by = Math.cos((tilt * Math.PI) / 180) > 0.02 && view.raised ? getField().cell * 3 : 0;
+    const behind = { ...at, x: at.x - Math.sin((turn * Math.PI) / 180) * by, y: at.y - Math.cos((turn * Math.PI) / 180) * by };
+    return getField().at(behind.x, behind.y, heights) > getField().at(at.x, at.y, heights) + 0.25 ? behind : at;
+  }
+  /** How far the pointer is from the line of an area, in pixels of the screen. */
+  function offLine(area, sx, sy) {
+    let least = Infinity;
+    for (const ring of area.rings) {
+      let a = onScreen(area, ring.at(-1));
+      for (const p of ring) {
+        const b = onScreen(area, p);
+        if (a && b) least = Math.min(least, offSegment(a, b, sx, sy));
+        a = b;
+      }
+    }
+    return least;
+  }
+  /** What a click takes: the nearest line, since every line can be seen, or else the ground it is on. */
+  function under(sx, sy, not = []) {
+    let best = null;
+    for (const area of getField().areas) {
+      if (not.includes(area.id)) continue;
+      const off = offLine(area, sx, sy);
+      if (off <= Math.min(LINE, (best?.off ?? LINE) + 0.5)) best = { id: area.id, off };
+    }
+    if (best) return best.id;
+    const at = seen(sx, sy, placing?.heights);
+    return at && (getField().areas.findLast((area) => !not.includes(area.id) && contains(area, at))?.id ?? null);
+  }
+  /** The face under the pointer that the waiting outline would stand on. */
+  function faceAt(sx, sy) {
+    if (placing.kind === 'match') {
+      const area = getField().area(under(sx, sy, placing.ids));
+      return area && { ...arrowOf(area).middle, area, height: area.height };
+    }
+    const at = seen(sx, sy, placing.heights);
+    if (!at?.inside) return null;
+    const area = getField().areas.findLast((one) => !placing.ids.includes(one.id) && contains(one, at)) ?? null;
+    const here = getField().at(at.x, at.y, placing.heights);
+    // Battlements and the soft rim of a wall are not what it is asked to stand on.
+    const flat = area?.form === 'flat' && Math.abs(here - area.height) <= (area.crown?.height ?? 0) + 0.3;
+    return { x: at.x, y: at.y, area, height: Math.round((flat ? area.height : here) * 10) / 10 };
+  }
   const onScreen = (area, p) => view.project(p.x, p.y, levelOf(area, p));
+  /** Where the arrow that sets the height stands, and how many pixels one unit is there. */
+  function lift(area) {
+    if (!view.raised || view.camera.tilt > LIFT_TILT) return null;
+    const { middle } = arrowOf(area);
+    const top = getField().at(middle.x, middle.y);
+    const [foot, higher] = [view.project(middle.x, middle.y, top), view.project(middle.x, middle.y, top + 1)];
+    if (!foot || !higher) return null;
+    return { foot, tip: { x: foot.x, y: foot.y - LIFT }, unit: Math.max(4, foot.y - higher.y) };
+  }
 
-  /** The point, then the edge, then the inside, of the selected area. */
-  function find(sx, sy, inside) {
+  /** The handle, point or line of the selected area under the pointer. */
+  function find(sx, sy) {
     const area = current();
     if (!area) return null;
     const places = area.rings.map((ring) => ring.map((p) => onScreen(area, p)));
+    const round = rounds.find(({ at }) => Math.hypot(at.x - sx, at.y - sy) <= ROUND + 1);
+    if (round) return { kind: round.kind };
+    const up = lift(area);
+    if (up && Math.abs(sx - up.tip.x) <= GRAB + 2 && sy >= up.tip.y - GRAB && sy <= up.foot.y - 16) return { kind: 'lift' };
+    // Several move and rise together; their points are for one at a time.
+    if (more.length) return null;
     if (hasArrow(area.form)) {
       const tip = onScreen(area, arrow(area)[1]);
       if (tip && Math.hypot(tip.x - sx, tip.y - sy) <= GRAB + 3) return { kind: 'turn' };
@@ -54,14 +141,11 @@ export function createAreas({ getField, view }) {
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
         if (!a || !b) return;
-        const [dx, dy] = [b.x - a.x, b.y - a.y];
-        const t = Math.min(1, Math.max(0, ((sx - a.x) * dx + (sy - a.y) * dy) / (dx * dx + dy * dy || 1)));
-        const off = Math.hypot(a.x + dx * t - sx, a.y + dy * t - sy);
+        const off = offSegment(a, b, sx, sy);
         if (off <= EDGE) nearer({ kind: 'edge', r, i, off });
       }),
     );
-    if (best) return best;
-    return inside && contains(area, view.pickAt(sx, sy, middleOf(area))) ? { kind: 'inside' } : null;
+    return best;
   }
 
   function outlineEdge(p, reach, height) {
@@ -95,17 +179,72 @@ export function createAreas({ getField, view }) {
     get hot() {
       return hot;
     },
-    select(id) {
+    /** The ids of all that is selected, the one the card is about first. */
+    get ids() {
+      return chosen();
+    },
+    get near() {
+      return near;
+    },
+    get placing() {
+      return placing;
+    },
+    select(id, others = []) {
       selected = id;
-      hot = null;
+      more = others.filter((one) => one !== id);
+      hot = near = placing = null;
+      rounds = [];
     },
-    /** The topmost area under the pointer, or null. */
-    under(sx, sy) {
-      return getField().areas.findLast((area) => contains(area, view.pickAt(sx, sy, middleOf(area))))?.id ?? null;
+    /** Adds one to what is selected, or takes it out. */
+    toggle(id) {
+      const ids = chosen();
+      const next = ids.includes(id) ? ids.filter((one) => one !== id) : [id, ...ids];
+      this.select(next[0] ?? null, next.slice(1));
     },
+    /** What is wholly inside a box of the screen. */
+    inBox(a, b) {
+      const [left, right] = [Math.min(a.sx, b.sx), Math.max(a.sx, b.sx)];
+      const [top, bottom] = [Math.min(a.sy, b.sy), Math.max(a.sy, b.sy)];
+      return getField().areas.filter((area) => area.rings[0].every((p) => {
+        const at = onScreen(area, p);
+        return at && at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
+      })).map((area) => area.id);
+    },
+    /** The area a click takes, or null. */
+    under,
     hover(sx, sy, inside) {
-      hot = drag ? hot : find(sx, sy, inside);
+      if (drag) return hot;
+      hot = find(sx, sy);
+      near = null;
+      if (hot || !inside) return hot;
+      const id = under(sx, sy);
+      if (chosen().includes(id)) hot = { kind: 'inside' };
+      else near = id;
       return hot;
+    },
+
+    /** Waits for a face to `stand` the selected area on, or an outline to `match` the height of. Null stops it. */
+    place(kind) {
+      placing = kind ? { kind, ids: chosen(), heights: getField().without(...chosen()), face: null } : null;
+      hot = near = null;
+    },
+    face(sx, sy) {
+      placing.face = faceAt(sx, sy);
+      return placing.face;
+    },
+    /** Whether an area has a place of the map inside it. */
+    holds: contains,
+
+    /** Takes hold of all that is selected, by the one under the pointer. */
+    grab(sx, sy, id) {
+      const by = getField().area(id);
+      const area = current();
+      const level = middleOf(by);
+      const from = view.pickAt(sx, sy, level);
+      if (!from) return false;
+      drag = { id: area.id, outer: area.outer, rings: area.rings, level, from, whole: true, all: chosen().map((one) => getField().area(one)) };
+      hot = { kind: 'inside' };
+      return true;
     },
 
     /**
@@ -123,13 +262,18 @@ export function createAreas({ getField, view }) {
     },
 
     /** Starts a drag of what is under the pointer; false when there is nothing of it there. */
-    press(sx, sy, inside) {
-      const hit = find(sx, sy, inside);
-      if (!hit) return false;
+    press(sx, sy) {
+      const hit = find(sx, sy);
+      if (!hit || hit.kind in ICONS) return false;
       const area = current();
+      if (hit.kind === 'lift') {
+        drag = { id: area.id, lift: true, from: sy, height: area.height, unit: lift(area).unit, all: chosen().map((one) => getField().area(one)) };
+        hot = hit;
+        return true;
+      }
       if (hit.kind === 'turn') return this.aim(sx, sy, arrowOf(area).middle);
       const { r, i } = hit;
-      const level = hit.kind === 'inside' ? middleOf(area) : levelOf(area, area.rings[r][i]);
+      const level = levelOf(area, area.rings[r][i]);
       const from = view.pickAt(sx, sy, level);
       let { rings } = area;
       let at = i;
@@ -138,8 +282,8 @@ export function createAreas({ getField, view }) {
         at = i + 1;
         rings = rings.map((ring, n) => (n === r ? ring.toSpliced(at, 0, { x: from.x, y: from.y }) : ring));
       }
-      drag = { id: area.id, outer: area.outer, rings, r, i: at, level, from, whole: hit.kind === 'inside', added: hit.kind === 'edge' };
-      hot = drag.whole ? hit : { kind: 'point', r, i: at };
+      drag = { id: area.id, outer: area.outer, rings, r, i: at, level, from, added: hit.kind === 'edge' };
+      hot = { kind: 'point', r, i: at };
       return true;
     },
     /**
@@ -162,7 +306,12 @@ export function createAreas({ getField, view }) {
      * @param {number} reach How far a whole outline is pulled to a ledge; 0 for not at all.
      */
     move(sx, sy, snap, reach, only = null) {
-      drag.others ??= getField().without(drag.id);
+      if (drag.lift) {
+        const height = Math.round((drag.height + (drag.from - sy) / drag.unit) * 10) / 10;
+        const by = Math.min(MAX_HEIGHT, Math.max(0, height)) - drag.height;
+        return getField().editAreas(new Map(drag.all.map((one) => [one.id, { height: Math.round(Math.min(MAX_HEIGHT, Math.max(0, one.height + by)) * 10) / 10 }])), drag);
+      }
+      drag.others ??= getField().without(...(drag.all ?? [drag]).map((one) => one.id));
       const to = view.pickAt(sx, sy, drag.level);
       if (!to) return null;
       let [dx, dy] = [to.x - drag.from.x, to.y - drag.from.y];
@@ -197,18 +346,22 @@ export function createAreas({ getField, view }) {
       if (pull) [dx, dy] = [dx + pull.x, dy + pull.y];
       drag.snap = pull && { x: pull.at.x, y: pull.at.y };
       const moved = (ring) => ring.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-      return edit(drag.rings.map(moved), { outer: drag.outer && moved(drag.outer) });
+      drag.moved = true;
+      return getField().editAreas(new Map(drag.all.map((one) => [one.id, { rings: one.rings.map(moved), outer: one.outer && moved(one.outer) }])), drag);
 
-      function edit(rings, also) {
+      function edit(rings) {
         drag.moved = true;
-        return getField().editArea(drag.id, { rings, ...also }, drag);
+        return getField().editArea(drag.id, { rings }, drag);
       }
     },
-    /** @returns {?Object} What changed, when an added point was never moved. */
+    /** @returns {{box: ?Object, settled: boolean}} What changed after the last move, and whether something was put on top of something else. */
     release() {
-      const { id, rings, added, moved } = drag;
+      const ended = drag;
       drag = null;
-      return added && !moved ? getField().editArea(id, { rings }) : null;
+      if (ended.added && !ended.moved) return { box: getField().editArea(ended.id, { rings: ended.rings }), settled: false };
+      let settled = false;
+      if (ended.moved) for (const { id } of ended.all ?? [ended]) if (getField().settle(id, ended)) settled = true;
+      return { box: settled ? { top: 0, bottom: getField().rows - 1 } : null, settled };
     },
     stop: () => (drag = null),
 
@@ -224,18 +377,25 @@ export function createAreas({ getField, view }) {
     },
 
     draw(ctx) {
-      const chosen = current();
+      const main = current();
+      const ids = chosen();
+      rounds = [];
+      if (placing?.face?.area) line(ctx, placing.face.area, 3, ACCENT, 6, FACE);
       for (const area of getField().areas) {
-        if (area !== chosen) line(ctx, area, 1.2, 'rgba(255, 255, 255, 0.75)', 3);
+        if (area.id === near) line(ctx, area, 3, '#ffffff', 6, NEAR);
+        else if (!ids.includes(area.id)) line(ctx, area, 1.2, 'rgba(255, 255, 255, 0.75)', 3);
+        else if (area !== main) line(ctx, area, 2, ACCENT, 4.5);
       }
-      if (!chosen) return;
-      line(ctx, chosen, 2, ACCENT, 4.5);
-      if (hasArrow(chosen.form)) drawArrow(ctx, chosen);
+      if (!main) return;
+      line(ctx, main, 2, ACCENT, 4.5);
+      if (placing) return drawFace(ctx);
+      if (more.length) return drawLift(ctx, main);
+      if (hasArrow(main.form)) drawArrow(ctx, main);
       // Hundreds of points at full size would hide the outline they are on.
-      const size = chosen.rings.flat().length > 80 ? 2.5 : 4;
-      chosen.rings.forEach((ring, r) =>
+      const size = main.rings.flat().length > 80 ? 2.5 : 4;
+      main.rings.forEach((ring, r) =>
         ring.forEach((p, i) => {
-          const at = onScreen(chosen, p);
+          const at = onScreen(main, p);
           if (!at) return;
           const on = hot?.kind === 'point' && hot.r === r && hot.i === i;
           const half = on ? 6 : size;
@@ -246,10 +406,84 @@ export function createAreas({ getField, view }) {
           ctx.strokeRect(at.x - half, at.y - half, half * 2, half * 2);
         }),
       );
-      const held = drag?.snap && onScreen(chosen, drag.snap);
+      drawLift(ctx, main);
+      const held = drag?.snap && onScreen(main, drag.snap);
       if (held) drawSnap(ctx, held);
     },
   };
+
+  /** Its height on a label, and an arrow to pull it up or down by. */
+  function drawLift(ctx, area) {
+    const up = lift(area);
+    const { middle } = arrowOf(area);
+    const at = up?.tip ?? view.project(middle.x, middle.y);
+    if (!at) return;
+    if (up) {
+      ctx.lineJoin = ctx.lineCap = 'round';
+      for (const [style, width] of [[EDGE_LINE, 8], [hot?.kind === 'lift' ? '#ffffff' : ACCENT, 3.5]]) {
+        ctx.beginPath();
+        ctx.moveTo(up.foot.x, up.foot.y);
+        ctx.lineTo(at.x, at.y);
+        ctx.moveTo(at.x - 9, at.y + 10);
+        ctx.lineTo(at.x, at.y);
+        ctx.lineTo(at.x + 9, at.y + 10);
+        ctx.strokeStyle = style;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    }
+    // Over the arrow; without one it stands beside the middle, where it hides least.
+    const y = up ? at.y - 24 : at.y;
+    const width = drawLabel(ctx, String(Number(area.height.toFixed(1))), at.x, y);
+    drawRound(ctx, 'match', { x: at.x - width / 2 - 19, y });
+    drawRound(ctx, 'stand', { x: at.x + width / 2 + 19, y });
+  }
+
+  /** @returns {number} How wide it came out. */
+  function drawLabel(ctx, text, x, y) {
+    ctx.font = "800 19px 'Bricolage Grotesque', 'Segoe UI', sans-serif";
+    const width = ctx.measureText(text).width + 24;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - 15, width, 30, 15);
+    ctx.fillStyle = ACCENT;
+    ctx.strokeStyle = EDGE_LINE;
+    ctx.lineWidth = 3;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#12301f';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 1);
+    return width;
+  }
+
+  function drawRound(ctx, kind, at) {
+    rounds.push({ kind, at });
+    const on = hot?.kind === kind;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, ROUND, 0, Math.PI * 2);
+    ctx.fillStyle = on ? '#ffffff' : EDGE_LINE;
+    ctx.strokeStyle = on ? EDGE_LINE : ACCENT;
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(at.x - 9, at.y - 9);
+    ctx.scale(0.75, 0.75);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.stroke(ICONS[kind]);
+    ctx.restore();
+  }
+
+  /** What height a click would put it on. */
+  function drawFace(ctx) {
+    const { face } = placing;
+    const at = face && view.project(face.x, face.y, face.height);
+    if (!at) return;
+    drawSnap(ctx, at);
+    drawLabel(ctx, placing.kind === 'match' ? String(face.height) : `On ${face.height}`, at.x, at.y - 34);
+  }
 
   function drawArrow(ctx, area) {
     const [from, to] = arrow(area).map((p) => onScreen(area, p));
@@ -275,7 +509,7 @@ export function createAreas({ getField, view }) {
     ctx.lineCap = 'butt';
   }
 
-  function line(ctx, area, width, colour, halo) {
+  function line(ctx, area, width, colour, halo, fill = null) {
     ctx.lineJoin = 'round';
     for (const [style, thick] of [['rgba(10, 11, 15, 0.85)', halo], [colour, width]]) {
       ctx.beginPath();
@@ -286,11 +520,21 @@ export function createAreas({ getField, view }) {
         });
         ctx.closePath();
       }
+      if (fill && thick === halo) {
+        ctx.fillStyle = fill;
+        ctx.fill('evenodd');
+      }
       ctx.strokeStyle = style;
       ctx.lineWidth = thick;
       ctx.stroke();
     }
   }
+}
+
+function offSegment(a, b, x, y) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
 }
 
 

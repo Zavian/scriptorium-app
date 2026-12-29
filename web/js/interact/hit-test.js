@@ -89,18 +89,28 @@ export function screenToLayerLocal(point, layer, handout, camera) {
   };
 }
 
+/** Paper or wear as large as the page, give or take a little. */
+export function coversPage({ role, frame }, { size }) {
+  if (role !== 'paper' && role !== 'overlay') return false;
+  const [x, y] = [size.width * 0.02, size.height * 0.02];
+  return !frame.rotation && frame.x <= x && frame.y <= y && frame.x + frame.w >= size.width - x && frame.y + frame.h >= size.height - y;
+}
+
 /**
  * The topmost layer under the pointer in one handout.
  *
  * @param {Object} resolved Resolved handout (layers bottom-first).
  * @param {{includeLocked?: boolean}} options Locked layers are skipped so a lock
  *   actually protects a layer from being grabbed by accident.
+ *   `includePapers`: a paper over the whole page is passed over, because a click on
+ *   it means the page, or what lies under it. The page's card has a button for it.
  */
-export function topLayerAt(point, resolved, handout, camera, { includeLocked = false } = {}) {
+export function topLayerAt(point, resolved, handout, camera, { includeLocked = false, includePapers = false } = {}) {
   for (let index = resolved.layers.length - 1; index >= 0; index -= 1) {
     const layer = resolved.layers[index];
     if (layer.hidden) continue;
     if (layer.locked && !includeLocked) continue;
+    if (!includePapers && coversPage(layer, handout)) continue;
     if (pointInLayer(point, layer, handout, camera)) return layer;
   }
   return null;

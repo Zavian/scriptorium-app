@@ -84,7 +84,7 @@ const OPEN_ENDPOINT = '/api/diorama/open-folder';
 export async function probeDestination() {
   try {
     const response = await fetch(ENDPOINT, { method: 'GET' });
-    if (!response.ok) return unavailable(`server said ${response.status}`);
+    if (!response.ok) return unavailable(`the app said ${response.status}`);
     const body = await response.json();
     return {
       available: true,
@@ -121,7 +121,7 @@ export async function setExportRoot(root) {
       body: JSON.stringify({ root }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, root: body.root, defaultRoot: body.defaultRoot ?? null, isDefault: body.isDefault !== false };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -146,7 +146,7 @@ export async function openExportFolder(project = null) {
       body: JSON.stringify({ project }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, path: body.path };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -168,7 +168,7 @@ export async function openExportFolder(project = null) {
  */
 export async function writeProjectToServer({ project, fileName, blob }) {
   if (safeSegment(project) === null) return { ok: false, error: describeNameProblem(project) ?? 'bad project name' };
-  if (safeProjectFileName(fileName) === null) return { ok: false, error: `the server will not accept the name “${fileName}”` };
+  if (safeProjectFileName(fileName) === null) return { ok: false, error: `the app will not accept the name “${fileName}”` };
 
   const query = `project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`;
   try {
@@ -178,7 +178,7 @@ export async function writeProjectToServer({ project, fileName, blob }) {
       body: blob,
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, path: body.path, relative: body.relative, bytes: body.bytes };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -188,12 +188,12 @@ export async function writeProjectToServer({ project, fileName, blob }) {
 /** Writes `<project>.stack.json` beside the layers (decision 49). Its own route, like the project file. */
 export async function writeStackToServer({ project, fileName, json }) {
   if (safeSegment(project) === null) return { ok: false, error: describeNameProblem(project) ?? 'bad project name' };
-  if (safeStackFileName(fileName) === null) return { ok: false, error: `the server will not accept the name “${fileName}”` };
+  if (safeStackFileName(fileName) === null) return { ok: false, error: `the app will not accept the name “${fileName}”` };
   const query = `project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`;
   try {
     const response = await fetch(`${STACK_ENDPOINT}?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, path: body.path, relative: body.relative, bytes: body.bytes };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -203,13 +203,27 @@ export async function writeStackToServer({ project, fileName, json }) {
 /** Writes `<project>.glb` beside the layers (decision 59). Its own route, like the project file. */
 export async function writeModelToServer({ project, fileName, blob }) {
   if (safeSegment(project) === null) return { ok: false, error: describeNameProblem(project) ?? 'bad project name' };
-  if (safeModelFileName(fileName) === null) return { ok: false, error: `the server will not accept the name “${fileName}”` };
+  if (safeModelFileName(fileName) === null) return { ok: false, error: `the app will not accept the name “${fileName}”` };
   const query = `project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`;
   try {
     const response = await fetch(`${MODEL_ENDPOINT}?${query}`, { method: 'POST', headers: { 'Content-Type': 'model/gltf-binary' }, body: blob });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, path: body.path, relative: body.relative, bytes: body.bytes };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+/**
+ * Puts a model that is saved already on the table of the Tabletop Simulator open on this PC.
+ * @returns {Promise<{ok: true, heard: boolean, replaced?: boolean, wide?: number, deep?: number} | {ok: false, error: string}>}
+ */
+export async function putOnTable({ project, fileName }) {
+  try {
+    const response = await fetch(`/api/tts/send?project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`, { method: 'POST' });
+    const body = await response.json().catch(() => ({}));
+    return response.ok ? body : { ok: false, error: body.error ?? `the app said ${response.status}` };
   } catch (error) {
     return { ok: false, error: error.message };
   }
@@ -227,7 +241,7 @@ export async function writeModelToServer({ project, fileName, blob }) {
  */
 export async function writeToServer({ project, fileName, blob }) {
   if (safeSegment(project) === null) return { ok: false, error: describeNameProblem(project) ?? 'bad project name' };
-  if (safeFileName(fileName) === null) return { ok: false, error: `the server will not accept the name “${fileName}”` };
+  if (safeFileName(fileName) === null) return { ok: false, error: `the app will not accept the name “${fileName}”` };
 
   const query = `project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`;
   try {
@@ -237,7 +251,7 @@ export async function writeToServer({ project, fileName, blob }) {
       body: blob,
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: body.error ?? `server said ${response.status}` };
+    if (!response.ok) return { ok: false, error: body.error ?? `the app said ${response.status}` };
     return { ok: true, path: body.path, relative: body.relative, bytes: body.bytes };
   } catch (error) {
     return { ok: false, error: error.message };

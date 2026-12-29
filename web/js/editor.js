@@ -10,71 +10,56 @@
  * (rebuilding three panels per mouse move is wasted work and steals focus) and
  * catch up on pointer-up.
  *
- * Stage 3 added three things that all hang off this file: the font panel (whose
- * live preview is a real store transaction -- see `fontPreview` below), PNG
- * export (which never touches this canvas), and persistence (which decides what
- * the app opens with, so it owns the boot sequence at the bottom).
+ * It also owns three things that belong to no panel: trying on a font, which is a real edit
+ * inside an open undo step (see `fontPreview`), which project is open, and what the app
+ * opens with.
  */
 
-import { keepFullTextInTitle } from './ui/status-label.js';
+import { inWords, keepFullTextInTitle } from './ui/status-label.js';
 import { createStore } from './model/store.js';
 import { resolveHandout, zValuesForOrder } from './model/resolve.js';
 import { createCamera, unionBounds } from './render/camera.js';
-import { createMeasurer } from './render/text-layout.js';
+import { createMeasurer, needsStandIn, standIn } from './render/text-layout.js';
 import { drawScene } from './render/scene.js';
 import { layerWorldBounds } from './render/handles.js';
 import { createPointerController } from './interact/pointer.js';
 import { createTextEditor } from './interact/text-editor.js';
 import { createKeyboard } from './interact/keyboard.js';
-import { createArtboardsPanel } from './ui/artboards-panel.js';
-import { createLayersPanel } from './ui/layers-panel.js';
 import { createMaskBrush } from './interact/mask-brush.js';
-import { createBrushBar } from './ui/brush-bar.js';
 import { displayOrder } from './model/layer-groups.js';
-import { createInspector } from './ui/inspector.js';
-import { createLayerHead } from './ui/layer-head.js';
-import { createSwatchesPanel } from './ui/swatches-panel.js';
-import { createFontPanel } from './ui/font-panel.js';
-import { createExportDialog } from './ui/export-dialog.js';
-import { createPaperPicker } from './ui/paper-picker.js';
 import { closePicker } from './ui/colour-picker.js';
-import { el, render as renderInto } from './ui/dom.js';
-import { setButtonIcon } from './ui/icons.js';
-import { createDock } from './ui/shell.js';
-import { ensureFaceLoaded } from './font-loader.js';
+import { el } from './ui/dom.js';
+import { fonts, loadFonts, onFontsChange } from './ui/font-library.js';
+import { createFrame, createToolBar } from './ui/frame.js';
+import { body, button, createSync, setText, tabs } from './ui/parts.js';
+import { keepLook, takeFile } from './ui/recent.js';
+import { setRightClick } from './ui/right-click.js';
+import { createCard } from './handouts/card.js';
+import { loadCharacters, styleFor, updateCharacter, writingOf } from './handouts/characters.js';
+import { createClaude } from './handouts/claude.js';
+import { createCharactersPanel } from './handouts/characters-panel.js';
+import { createSendButton } from './ui/send-button.js';
+import { createExportWindow } from './handouts/export-window.js';
+import { createFontList } from './handouts/font-list.js';
+import { createFontsWindow } from './handouts/fonts-window.js';
+import { createLayersPanel } from './handouts/layers-panel.js';
+import { createPagesPanel } from './handouts/pages-panel.js';
+import { createPaperWindow } from './handouts/paper-window.js';
+import { openProjects } from './handouts/projects-window.js';
+import { handoutsMenu } from './handouts/right-click.js';
+import { ensureFaceLoaded, fontOfFace, fontReady } from './font-loader.js';
 import { loadPrefs, prefs } from './storage/prefs.js';
 import { createAutosave } from './storage/autosave.js';
-import {
-  applyProject,
-  buildProject,
-  projectToFile,
-  projectFromFile,
-  projectFileName,
-} from './storage/project.js';
+import { applyProject, buildProject, projectToFile, projectFromFile, projectFileName } from './storage/project.js';
 import { storageProblem } from './storage/idb.js';
-import {
-  migrateLegacyAutosave,
-  readActiveProject,
-  readIndex,
-  readProject,
-  writeProject,
-  deleteProject,
-  setActiveProject,
-  hasProject,
-} from './storage/projects.js';
-import { createProjectSwitcher } from './ui/project-switcher.js';
-import { clearAssets } from './model/assets.js';
+import { migrateLegacyAutosave, readActiveProject, readIndex, readProject, writeProject, deleteProject, setActiveProject, hasProject } from './storage/projects.js';
+import { addImageAsset, clearAssets } from './model/assets.js';
 import { downloadBlob } from './export/export-png.js';
 import { renderArtboard, inkCoverage, ensureFontsReady } from './export/render-artboard.js';
 
 const canvas = document.getElementById('canvas');
 const canvasWrap = document.getElementById('canvas-wrap');
-const layout = document.getElementById('editor-layout');
 const ctx = canvas.getContext('2d');
-
-// The right-hand dock's tabs and splitter. Shared with the diorama workspace;
-// see ui/shell.js and CLAUDE.md decision 40.
-const dock = createDock({ root: document.getElementById('dock'), workspace: 'handouts' });
 
 const store = createStore();
 const measure = createMeasurer();
@@ -115,14 +100,36 @@ let tool = 'move';
  */
 function getScenes() {
   if (scenesDirty) {
+    const before = scenes;
     scenes = store.handouts.map((handout) => {
       const { content, preset } = store.contextFor(handout);
       return { handout, resolved: resolveHandout({ handout, content, preset, measure }) };
     });
     scenesDirty = false;
+    if (keepOldFonts(before)) {
+      // Measured with a plain font a moment ago; now with the one it is still drawn in.
+      scenesDirty = true;
+      return getScenes();
+    }
     preloadFonts();
   }
   return scenes;
+}
+
+/** Until a new font is here, a text goes on in the one it had. True when that changed anything. */
+function keepOldFonts(before) {
+  let changed = false;
+  for (const scene of scenes) {
+    const old = before.find(({ handout }) => handout.id === scene.handout.id);
+    for (const layer of scene.resolved.layers) {
+      if (layer.type !== 'text' || !needsStandIn(layer.style)) continue;
+      const was = old?.resolved.layers.find(({ id }) => id === layer.id);
+      if (!was) continue;
+      standIn(layer.style, was.style);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /**
@@ -138,11 +145,11 @@ function preloadFonts() {
       if (layer.style.fontFaceId) faceIds.add(layer.style.fontFaceId);
     }
   }
-  for (const faceId of faceIds) {
-    ensureFaceLoaded(faceId).then((ok) => {
-      if (ok) requestRender();
-    });
-  }
+  const missing = [...faceIds].filter((faceId) => fontReady(fontOfFace(faceId)) === null);
+  return Promise.all(missing.map((faceId) => ensureFaceLoaded(faceId).then(() => {
+    scenesDirty = true; // its lines may break elsewhere
+    requestRender();
+  })));
 }
 
 function activeScene() {
@@ -244,9 +251,9 @@ function frame() {
   // The opening "fit everything" has to happen after the canvas has a real
   // size. Doing it at startup instead gives a 1x1 viewport and a 2% zoom --
   // which is exactly the bug this flag exists to prevent.
-  if (needsInitialFit && viewport.width > 32) {
+  if (needsInitialFit && viewport.width > 32 && store.handouts.length) {
     needsInitialFit = false;
-    actions.zoomToFit();
+    actions.zoomToFit({ jump: true });
   }
 
   const currentScenes = getScenes();
@@ -262,16 +269,14 @@ function frame() {
   });
 
   textEditor.reposition();
-  updateZoomLabel();
   updateIsolateBanner();
 
   if (panelsDirty && !pointer?.busy) {
     panelsDirty = false;
-    artboards.update();
+    sync.update();
     layers.update();
-    layerHead.update();
-    swatches.update();
-    inspector.update();
+    pages.update();
+    fontList.update();
   }
 }
 
@@ -286,44 +291,46 @@ const textEditor = createTextEditor({
   requestRender,
 });
 
-const artboards = createArtboardsPanel({
-  container: document.getElementById('panel-artboards'),
-  store,
-  onFocusHandout: (handoutId) => {
-    store.setActiveHandout(handoutId);
-    actions.zoomToHandout();
-  },
+const sync = createSync();
+const appFrame = createFrame({
+  tool: 'handouts',
+  main: { id: 'tool-export', text: 'Export', icon: 'picture', title: 'Save pages as pictures, upload them, or send several to TTS (Ctrl+E)' },
+  also: createSendButton({ id: 'tool-send', class: '', send: () => exportDialog.sendActive(), say: (text) => setStatus(text, 15000) }),
+  menu: [
+    { id: 'menu-new', text: 'New project', line: 'plus' },
+    { id: 'menu-projects', text: 'Your projects', line: 'folder' },
+    { id: 'menu-open', text: 'Open a file', line: 'open', key: 'Ctrl+O' },
+    { id: 'menu-save', text: 'Save to a file', line: 'down', key: 'Ctrl+S', title: 'A copy to keep or to take to another PC. Your work is saved here by itself.' },
+    null,
+    { id: 'menu-fonts', text: 'All fonts', line: 'star' },
+    { id: 'menu-more-fonts', text: 'Get more fonts', line: 'plus' },
+  ],
+  keys: [
+    ['Tools', [['1 to 6', 'The tools, from left to right'], ['V T P B', 'Select, text, paper, wear'], ['F', 'Try on fonts. The arrow keys change the page'], ['Esc', 'Stops what you are doing']]],
+    ['Text', [['Double-click', 'Changes the words. So does Enter'], ['Esc', 'Done typing']]],
+    ['Things on the page', [['Shift + click', 'Selects several'], ['Arrow keys', 'A pixel at a time. Shift for 10'], ['Ctrl + D', 'Copies it'], ['Ctrl + ] [', 'Forward and back'], ['H  L', 'Hides, locks'], ['Ctrl + G', 'Groups them. Ctrl + Shift + G ungroups'], ['I', 'Shows only its group'], ['Delete', 'Deletes it']]],
+    ['Wear', [['[  ]', 'Smaller and larger brush'], ['X', 'Wear away, or bring back']]],
+    ['Looking round', [['Ctrl + wheel', 'Zooms'], ['Space or middle button', 'Slides the pages'], ['Home', 'Every page'], ['Z', 'Full size. Shift for what is selected'], ['Tab', 'The next page']]],
+    ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + E', 'Export'], ['Ctrl + S', 'Saves to a file']]],
+  ],
 });
 
+const pages = createPagesPanel({
+  store,
+  getScenes,
+  onGo: (handoutId) => actions.goToPage(handoutId),
+  onAdd: () => actions.addHandout(),
+  onCopy: (handoutId) => actions.copyPage(handoutId),
+});
+
+const layerList = el('div', { class: 'layers', id: 'panel-layers' });
 const layers = createLayersPanel({
-  container: document.getElementById('panel-layers'),
+  container: layerList,
   store,
   getScene: activeScene,
-  onEditText: (blockId) => textEditor.start(blockId),
   isolatedGroupId: () => isolatedGroup()?.id ?? null,
   onIsolateGroup: (groupId) => actions.toggleIsolateGroup(groupId),
   onPaintMask: () => actions.setTool('brush'),
-});
-
-const layerHead = createLayerHead({
-  container: document.getElementById('layers-head'),
-  store,
-  getScene: activeScene,
-  onPaintMask: () => actions.setTool('brush'),
-});
-
-const swatches = createSwatchesPanel({
-  container: document.getElementById('panel-swatches'),
-  store,
-  getScene: activeScene,
-});
-
-const inspector = createInspector({
-  container: document.getElementById('panel-inspector'),
-  store,
-  getScene: activeScene,
-  requestRender,
-  onBrowseFonts: (faceId) => actions.browseFonts(faceId),
 });
 
 // --- the font panel, and its live preview ----------------------------------
@@ -380,11 +387,15 @@ function applyFontToSelection(faceId, label) {
   );
 }
 
-const fontPanelElement = document.getElementById('panel-fonts');
+/** The selected texts, all of them in one hand if the first is. */
+const writingLayer = () => textLayersSelected()[0] ?? null;
 
-const fontPanel = createFontPanel({
-  container: fontPanelElement,
-  canApply: () => textLayersSelected().length > 0,
+const allFonts = button({ id: 'fonts-all', text: 'All', title: 'Every font, large, and more to add', onClick: () => fontsWindow.open() });
+onFontsChange(() => setText(allFonts, `All ${fonts().families.length}`));
+const fontList = createFontList({
+  canApply: () => Boolean(writingLayer()),
+  currentFace: () => writingLayer()?.style.fontFaceId ?? null,
+  words: () => writingLayer()?.text.trim().split('\n')[0].slice(0, 40) || prefs().fontSample,
   onPreview: ({ faceId, label }) => {
     fontPreview.begin();
     applyFontToSelection(faceId, label);
@@ -395,57 +406,77 @@ const fontPanel = createFontPanel({
     fontPreview.commit();
   },
   onCancel: () => fontPreview.rollback(),
-  onClose: () => {
-    layout.classList.remove('fonts-open');
-    document.getElementById('tool-fonts').classList.remove('is-on');
-    requestRender(); // the canvas just got wider
-  },
+  // Walking away keeps what is on the page, rather than leaving an undo step open to
+  // swallow whatever is done next.
+  onLeave: () => fontPreview.commit(),
+  onTrying: (on) => document.getElementById('chosen').classList.toggle('is-trying', on),
+  browseAll: allFonts,
+  isPart: (node) => Boolean(node?.closest?.('#text-font')),
 });
 
-/**
- * Clicking away from the panel keeps what is being previewed, rather than
- * leaving a transaction open to swallow whatever the user does next. Photoshop
- * behaves the same way: a preview you walk away from is a choice.
- */
-fontPanelElement.addEventListener('focusout', (event) => {
-  if (fontPanelElement.contains(event.relatedTarget)) return;
-  fontPreview.commit();
+const fontsWindow = createFontsWindow({
+  textLayer: writingLayer,
+  page: () => activeScene()?.resolved.page,
+  onUse: ({ faceId, label }) => applyFontToSelection(faceId, label),
+});
+
+const characters = createCharactersPanel({
+  watch: sync.watch,
+  textLayer: writingLayer,
+  page: () => activeScene()?.resolved.page,
+  onUse: (one) => store.setStyleOverride(store.activeHandoutId, textLayersSelected().map((layer) => layer.id), styleFor(one), 'change writer'),
+});
+
+const pane = (...inside) => el('div', { class: 'side-pane' }, inside);
+const fontsPane = pane(fontList.element);
+const charactersPane = pane(body(characters.element));
+const groupThem = button({ id: 'layers-group', text: 'Group them', onClick: () => actions.groupSelection() });
+const layersPane = pane(body(layerList, groupThem));
+const pagesPane = pane(body(pages.element));
+const writingTabs = tabs({ items: [['fonts', 'Fonts', fontsPane], ['characters', 'Characters', charactersPane]] });
+const thingTabs = tabs({ items: [['layers', 'Layers', layersPane], ['pages', 'Pages', pagesPane]], onShow: () => pages.draw() });
+const writingSide = el('aside', { class: 'floating side-panel', id: 'side-writing', 'aria-label': 'Fonts and characters' }, writingTabs.element, fontsPane, charactersPane);
+document.getElementById('chosen').prepend(writingSide);
+document.getElementById('side').append(el('aside', { class: 'floating side-panel', id: 'side-things', 'aria-label': 'Layers and pages' }, thingTabs.element, layersPane, pagesPane));
+sync.watch(() => {
+  writingSide.hidden = !writingLayer() || tool === 'brush';
+  groupThem.hidden = store.selection.length < 2;
+  appFrame.setHistory(store.undoLabel, store.redoLabel);
+  appFrame.setName(store.document.name);
 });
 
 // --- export and persistence ------------------------------------------------
 
-const exportDialog = createExportDialog({
-  container: document.getElementById('export-host'),
-  getScenes,
-  getActiveHandoutId: () => store.activeHandoutId,
-});
-
-const paperPicker = createPaperPicker({
-  container: document.getElementById('paper-host'),
-  getScene: activeScene,
-  store,
-});
+const exportDialog = createExportWindow({ getScenes, getActiveId: () => store.activeHandoutId, getName: () => store.document.name });
+const paperPicker = createPaperWindow({ store, getScene: activeScene, onChange: () => sync.update() });
 
 const saveStatus = document.getElementById('save-status');
 keepFullTextInTitle(saveStatus);
+
+const statusLine = () => document.getElementById('status-line');
+let statusTimer = null;
+/** Says something over the tools for a while. */
+function setStatus(text, ms = 6000) {
+  clearTimeout(statusTimer);
+  statusLine().textContent = text;
+  statusTimer = setTimeout(() => (statusLine().textContent = ''), ms);
+}
 
 const autosave = createAutosave({
   store,
   // `createAutosave` owns the timing and knows nothing about documents, so the
   // write itself is supplied here. See the note at the top of storage/autosave.js.
   // One project among many since decision 43: the bundle is written under its
-  // own document id, and the project menu learns the new name or save time.
+  // own document id.
   save: async () => {
-    const ok = await writeProject(await buildProject(store, { view: camera.serialise() }));
-    refreshProjects();
-    return ok;
+    return writeProject(await buildProject(store, { view: camera.serialise() }));
   },
   onStatus: ({ state, at }) => {
     saveStatus.classList.toggle('is-failed', state === 'failed');
     saveStatus.classList.toggle('is-saving', state === 'saving');
     if (state === 'saving') saveStatus.textContent = 'Saving…';
-    else if (state === 'saved') saveStatus.textContent = `Saved ${at.toLocaleTimeString()}`;
-    else saveStatus.textContent = 'Not saving — this browser refused storage';
+    else if (state === 'saved') saveStatus.textContent = `Saved at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    else saveStatus.textContent = 'Not saved: there is no room';
   },
 });
 
@@ -462,10 +493,6 @@ async function flushCurrentProject() {
   return writeProject(await buildProject(store, { view: camera.serialise() }));
 }
 
-async function refreshProjects() {
-  projectSwitcher.refresh(await readIndex(), { id: store.document.id, name: store.document.name });
-}
-
 const projectActions = {
   async switchTo(id) {
     if (id === store.document.id) return true;
@@ -473,16 +500,13 @@ const projectActions = {
     const bundle = await readProject(id);
     if (!bundle) {
       autosave.setEnabled(true);
-      saveStatus.textContent = 'That project could not be read from this browser';
-      saveStatus.classList.add('is-failed');
-      refreshProjects();
+      setStatus('That project could not be read.');
       return false;
     }
     await setActiveProject(id);
     isolated = null;
     needsInitialFit = true;
     const ok = await restore(bundle, 'switch');
-    refreshProjects();
     return ok;
   },
 
@@ -499,18 +523,17 @@ const projectActions = {
     autosave.setEnabled(true);
     await autosave.saveNow();
     await setActiveProject(store.document.id);
-    refreshProjects();
     requestRender();
   },
 
   rename(name) {
     store.renameDocument(name);
-    refreshProjects();
+    return autosave.saveNow();
   },
 
-  /** Deletes the OPEN project and opens another, or a fresh one if it was the last. */
-  async remove() {
-    const id = store.document.id;
+  /** Deletes a project. If it is the open one another opens, or a new one if it was the last. */
+  async remove(id = store.document.id) {
+    if (id !== store.document.id) return deleteProject(id);
     autosave.setEnabled(false);
     await deleteProject(id);
     const index = await readIndex();
@@ -519,7 +542,6 @@ const projectActions = {
       if (bundle) {
         needsInitialFit = true;
         await restore(bundle, 'switch');
-        refreshProjects();
         return;
       }
     }
@@ -527,22 +549,32 @@ const projectActions = {
   },
 };
 
-const projectSwitcher = createProjectSwitcher({
-  container: document.getElementById('project-switch'),
-  onSwitch: (id) => projectActions.switchTo(id),
-  onNew: () => projectActions.create(),
-  onRename: (name) => projectActions.rename(name),
-  onDelete: () => projectActions.remove(),
-});
-
 // --- actions (toolbar + keyboard) ------------------------------------------
 
+const COPY_ASIDE = 16;
+/** The picture layer the file being chosen is for; none for a new one. */
+let pictureFor = null;
+
+/** What the panels leave of the window, for a page to be shown in. */
+const room = () => ({ padding: 100, side: Math.min(300, viewport.width / 4), maxZoom: 2 });
+
 const actions = {
-  undo: () => store.undo(),
-  redo: () => store.redo(),
+  undo: () => {
+    const label = store.undoLabel;
+    if (!label) return;
+    store.undo();
+    setStatus(`Took back: ${inWords(label)}`);
+  },
+  redo: () => {
+    const label = store.redoLabel;
+    if (!label) return;
+    store.redo();
+    setStatus(`Did again: ${inWords(label)}`);
+  },
 
   addHandout: () => {
     const handout = store.addHandout({ withSampleContent: true });
+    actions.setTool('move');
     actions.zoomToHandout();
     return handout;
   },
@@ -554,10 +586,74 @@ const actions = {
     if (block) textEditor.start(block.id);
   },
 
-  addImage: () => {
+  /** Asks for a picture: for the selected one, or with `add` for a new one. */
+  choosePicture: ({ add = false } = {}) => {
+    const [layer] = selectedLayers();
+    pictureFor = !add && layer?.type === 'image' ? layer.id : null;
+    document.getElementById('picture-file').click();
+  },
+
+  addPicture: async (file, blockId = null) => {
     const scene = activeScene();
-    if (!scene) return;
-    store.addBlock(scene.handout.id, { role: 'figure', type: 'image' });
+    if (!scene) return setStatus('Make a page first, so the picture has something to go on.');
+    try {
+      const { id: assetId } = await addImageAsset(file);
+      if (blockId) store.setBlockAsset(scene.handout.id, blockId, assetId);
+      else store.addBlock(scene.handout.id, { role: 'figure', type: 'image', value: { assetId } });
+    } catch {
+      setStatus(`“${file.name}” could not be read as a picture.`);
+    }
+  },
+
+  /** Copies of what is selected, each right over its original and a little aside. */
+  duplicateSelection: () => {
+    const scene = activeScene();
+    const chosen = selectedLayers();
+    if (!scene || chosen.length === 0) return;
+    const { handout } = scene;
+    const blocks = new Map(store.contextFor(handout).content.blocks.map((block) => [block.id, block]));
+    const order = scene.resolved.layers.map((layer) => layer.id);
+    const copies = [];
+    store.begin('duplicate layers');
+    for (const layer of chosen) {
+      const { role, type, value, label } = blocks.get(layer.id);
+      const copy = store.addBlock(handout.id, { role, type, value: structuredClone(value), label });
+      store.setFrame(handout.id, copy.id, { ...layer.frame, x: layer.frame.x + COPY_ASIDE, y: layer.frame.y + COPY_ASIDE });
+      if (handout.styles[layer.id]) store.setStyleOverride(handout.id, copy.id, structuredClone(handout.styles[layer.id]));
+      if (layer.mask) store.setLayerMask(handout.id, copy.id, { ...layer.mask });
+      const groupId = store.groupOfBlock(handout.id, layer.id);
+      if (groupId) store.setGroupMembership(handout.id, [copy.id], groupId);
+      order.splice(order.indexOf(layer.id) + 1, 0, copy.id);
+      copies.push(copy.id);
+    }
+    store.setLayerOrder(handout.id, zValuesForOrder(order));
+    store.commit();
+    store.select(copies);
+  },
+
+  goToPage: (handoutId) => {
+    store.setActiveHandout(handoutId);
+    actions.zoomToHandout();
+  },
+
+  copyPage: (handoutId) => {
+    store.duplicateHandout(handoutId);
+    actions.zoomToHandout();
+  },
+
+  duplicateHandout: () => actions.copyPage(store.activeHandoutId),
+
+  /** A character writes differently from now on: every text of theirs follows, but for the ones that were changed on purpose. */
+  changeCharacter: (one, style) => {
+    updateCharacter(one.id, { style });
+    const patch = styleFor({ id: one.id, style: writingOf(style) });
+    const chosen = new Set(store.selection);
+    store.begin(`change how ${one.name} writes`);
+    for (const { handout, resolved } of getScenes()) {
+      const theirs = resolved.layers.filter((layer) => layer.style.writer === one.id && (!layer.style.writerOwn || chosen.has(layer.id)));
+      if (theirs.length) store.setStyleOverride(handout.id, theirs.map((layer) => layer.id), patch);
+    }
+    store.commit();
   },
 
   addPaper: () => (paperPicker.isOpen ? paperPicker.close() : paperPicker.open()),
@@ -581,20 +677,25 @@ const actions = {
     if (layers_.length === 1 && layers_[0].type === 'text') textEditor.start(layers_[0].id);
   },
 
-  /** Opens the font panel, pointed at whatever the selection already uses. */
-  browseFonts: (faceId = null) => {
-    if (fontPanel.isOpen && faceId === null) {
-      fontPanel.close();
-      return;
-    }
-    layout.classList.add('fonts-open');
-    document.getElementById('tool-fonts').classList.add('is-on');
-    const current = faceId ?? textLayersSelected()[0]?.style.fontFaceId ?? null;
-    fontPanel.open(current);
-    requestRender();
+  /** The fonts by the page, ready for the arrow keys. With no text to change, all of them. */
+  browseFonts: () => {
+    if (fontList.isOpen) return fontList.close();
+    if (!writingLayer()) return fontsWindow.open();
+    if (tool === 'brush') actions.setTool('move');
+    sync.update();
+    writingTabs.show('fonts');
+    return fontList.open();
   },
 
   exportImages: () => exportDialog.open(),
+
+  showProjects: () => openProjects({
+    read: async () => (await readIndex()).projects.map((project) => ({ ...project, open: project.id === store.document.id })),
+    onOpen: (id) => projectActions.switchTo(id),
+    onNew: () => projectActions.create(),
+    onRename: (name) => projectActions.rename(name),
+    onDelete: (id) => projectActions.remove(id),
+  }),
 
   saveProjectFile: async () => {
     const bundle = await buildProject(store, { view: camera.serialise() });
@@ -650,10 +751,20 @@ const actions = {
     store.setLayerOrder(scene.handout.id, zValuesForOrder(order));
   },
 
-  zoomTo: (zoom) => camera.setZoomAtScreen(viewport.width / 2, viewport.height / 2, zoom),
-  zoomBy: (factor) => camera.zoomAtScreen(viewport.width / 2, viewport.height / 2, factor),
+  /** What is selected goes over everything on the page (1), or under it (-1), in the order it is in now. */
+  orderTo: (direction) => {
+    const scene = activeScene();
+    if (!scene || store.selection.length === 0) return;
+    const order = scene.resolved.layers.map((layer) => layer.id); // bottom-first
+    const moving = order.filter((id) => store.isSelected(id));
+    const rest = order.filter((id) => !store.isSelected(id));
+    store.setLayerOrder(scene.handout.id, zValuesForOrder(direction > 0 ? [...rest, ...moving] : [...moving, ...rest]));
+  },
 
-  zoomToFit: () => {
+  zoomTo: (zoom) => camera.glide(() => camera.setZoomAtScreen(viewport.width / 2, viewport.height / 2, zoom)),
+  zoomBy: (factor) => camera.glide(() => camera.zoomAtScreen(viewport.width / 2, viewport.height / 2, factor)),
+
+  zoomToFit: ({ jump = false } = {}) => {
     const bounds = unionBounds(
       getScenes().map((scene) => ({
         x: scene.handout.position.x,
@@ -662,13 +773,14 @@ const actions = {
         height: scene.handout.size.height,
       })),
     );
-    if (bounds) camera.fitBounds(bounds, viewport, { padding: 60 });
+    const go = () => camera.fitBounds(bounds, viewport, room());
+    if (bounds) (jump ? go() : camera.glide(go));
   },
 
   zoomToHandout: () => {
     const scene = activeScene();
     if (!scene) return;
-    camera.fitBounds(
+    camera.glide(() => camera.fitBounds(
       {
         x: scene.handout.position.x,
         y: scene.handout.position.y,
@@ -676,8 +788,8 @@ const actions = {
         height: scene.handout.size.height,
       },
       viewport,
-      { padding: 48, maxZoom: 1.5 },
-    );
+      { ...room(), maxZoom: 1.5 },
+    ));
   },
 
   zoomToSelection: () => {
@@ -685,7 +797,7 @@ const actions = {
     const chosen = selectedLayers();
     if (!scene || chosen.length === 0) return actions.zoomToHandout();
     const bounds = unionBounds(chosen.map((layer) => layerWorldBounds(layer, scene.handout)));
-    if (bounds) camera.fitBounds(bounds, viewport, { padding: 80, maxZoom: 4 });
+    if (bounds) camera.glide(() => camera.fitBounds(bounds, viewport, { ...room(), padding: 80, maxZoom: 4 }));
   },
 
   /** Moves between sheets in canvas order, centring each one. */
@@ -718,7 +830,7 @@ const actions = {
     );
     store.setLayerOrder(fresh.handout.id, zValuesForOrder(order.map((layer) => layer.id).reverse()));
     store.commit();
-    dock.show('layers');
+    thingTabs.show('layers');
     return group;
   },
 
@@ -752,45 +864,37 @@ const actions = {
   setTool: (next) => {
     if (next !== 'move' && next !== 'brush') return;
     tool = next;
-    document.getElementById('tool-move').classList.toggle('is-on', tool === 'move');
-    document.getElementById('tool-brush').classList.toggle('is-on', tool === 'brush');
-    document.getElementById('brush-bar').hidden = tool !== 'brush';
-    if (tool === 'brush') brushBar.update();
-    else setInteraction({ brush: null });
+    if (tool !== 'brush') setInteraction({ brush: null });
     setInteraction({ tool });
     canvas.style.cursor = tool === 'brush' ? 'none' : 'default';
+    sync.update();
     requestRender();
   },
+
+  toolByNumber: (number) => pickTool(tools.ids[number - 1]),
 
   /** `[` and `]`: Photoshop's brush-size keys, in steps that grow with the size. */
   brushSize: (direction) => {
     const size = maskBrush.settings.size;
     const step = size < 10 ? 1 : size < 50 ? 5 : size < 150 ? 10 : 25;
     maskBrush.set({ size: size + direction * step });
-    brushBar.update();
+    sync.update();
     if (interaction.brush) setInteraction({ brush: { ...interaction.brush, radius: (maskBrush.settings.size / 2) * camera.zoom } });
   },
 
   /** X: hide <-> reveal. */
   swapBrush: () => {
     maskBrush.swap();
-    brushBar.update();
+    sync.update();
     if (interaction.brush) setInteraction({ brush: { ...interaction.brush, mode: maskBrush.settings.mode } });
   },
 
   /** Escape closes whatever is open before it deselects. */
   dismiss: () => {
-    if (exportDialog.isOpen) {
-      exportDialog.close();
-      return;
-    }
-    if (paperPicker.isOpen) {
-      paperPicker.close();
-      return;
-    }
     closePicker();
+    if (card.close()) return;
     // Isolate is a view you are looking through; Escape leaves it before it
-    // costs you the selection, the same order the dialogs above follow.
+    // costs you the selection, the same order the box above follows.
     if (isolatedGroup()) {
       actions.toggleIsolateGroup();
       return;
@@ -809,11 +913,7 @@ const actions = {
 
 const maskBrush = createMaskBrush({ store, camera, requestRender: () => requestRender() });
 
-const brushBar = createBrushBar({
-  container: document.getElementById('brush-bar'),
-  brush: maskBrush,
-  onDone: () => actions.setTool('move'),
-});
+const card = createCard({ host: document.getElementById('panel-inspector'), sync, store, brush: maskBrush, getScene: activeScene, getTool: () => tool, actions });
 
 pointer = createPointerController({
   getTool: () => tool,
@@ -829,6 +929,7 @@ pointer = createPointerController({
 });
 
 const keyboard = createKeyboard(actions);
+setRightClick(handoutsMenu({ canvas, camera, store, getScenes: viewScenes, getTool: () => tool, actions, onSave: actions.exportImages }));
 
 store.subscribe(({ kind }) => {
   if (kind === 'document') scenesDirty = true;
@@ -841,113 +942,105 @@ store.subscribe(({ kind }) => {
 
 new ResizeObserver(() => requestRender()).observe(canvasWrap);
 
-// --- toolbar ---------------------------------------------------------------
+// --- tools, menu and files ---------------------------------------------------
 
-function wire(id, handler) {
-  const element = document.getElementById(id);
-  if (element) element.addEventListener('click', handler);
+function pickTool(id) {
+  ({
+    select: () => actions.setTool('move'),
+    text: () => { actions.setTool('move'); actions.addText(); },
+    picture: () => { actions.setTool('move'); actions.choosePicture({ add: true }); },
+    paper: () => actions.addPaper(),
+    wear: () => actions.setTool(tool === 'brush' ? 'move' : 'brush'),
+    newpage: () => actions.addHandout(),
+  })[id]();
 }
 
-/**
- * The icons for the buttons that live in editor.html.
- *
- * ONE TABLE, HERE, rather than codepoints in the markup: an HTML file full of
- * `&#xe166;` is the unreadable version of the problem the icon font was adopted to
- * solve. The four below are the toolbar buttons that were Unicode symbols
- * (↶ ↷ − +); everything else in this app's chrome is built by a panel and takes its
- * icon from `ui/icons.js` directly. Reasoning for the whole change is at the top of
- * that module.
- */
-for (const [id, name, label] of [
-  ['tool-undo', 'undo'],
-  ['tool-redo', 'redo'],
-  ['tool-zoom-out', 'zoomOut'],
-  ['tool-zoom-in', 'zoomIn'],
-  // The tool rail. Labels kept: they are hidden visually by shell.css and remain
-  // each button's accessible name.
-  ['tool-add-handout', 'newHandout', 'New handout'],
-  ['tool-add-text', 'text', 'Text'],
-  ['tool-add-image', 'imageLayer', 'Image'],
-  ['tool-add-paper', 'texture', 'Paper & wear'],
-  ['tool-fonts', 'fonts', 'Fonts'],
-  ['tool-new-group', 'newGroup', 'New group'],
-  ['tool-move', 'select', 'Move'],
-  ['tool-brush', 'brush', 'Mask brush'],
-]) {
-  setButtonIcon(id, name, label ?? null);
+const tools = createToolBar({
+  watch: sync.watch,
+  tools: [
+    { id: 'select', icon: 'select', name: 'Select', key: 'V' },
+    { id: 'text', icon: 'text', name: 'Write a text', key: 'T' },
+    { id: 'picture', icon: 'picture', name: 'Add a picture' },
+    { id: 'paper', icon: 'paper', name: 'Paper and wear', key: 'P' },
+    { id: 'wear', icon: 'wear', name: 'Wear away', key: 'B' },
+    { id: 'newpage', icon: 'newpage', name: 'New page' },
+  ],
+  isOn: (id) => id === (paperPicker.isOpen ? 'paper' : tool === 'brush' ? 'wear' : 'select'),
+  isOff: (id) => !store.activeHandoutId && ['text', 'picture', 'wear'].includes(id),
+  pick: pickTool,
+  hint: () => {
+    if (tool === 'brush') return ['Wear away', 'Paint over a text or a picture to fade it. X brings it back'];
+    if (interaction.editingBlockId) return ['Writing', 'Esc when you are done'];
+    if (writingLayer()) return ['Select', 'Double-click text to change the words'];
+    return ['Select', store.handouts.length ? 'Click something to change it, or empty paper for the page' : 'Start with a new page'];
+  },
+});
+
+function wire(id, handler) {
+  document.getElementById(id).addEventListener('click', handler);
 }
 
 wire('tool-undo', () => actions.undo());
 wire('tool-redo', () => actions.redo());
-wire('tool-add-handout', () => actions.addHandout());
-wire('tool-add-text', () => actions.addText());
-wire('tool-add-image', () => actions.addImage());
-wire('tool-add-paper', () => actions.addPaper());
-wire('tool-zoom-in', () => actions.zoomBy(1.25));
-wire('tool-zoom-out', () => actions.zoomBy(0.8));
-wire('tool-zoom-100', () => actions.zoomTo(1));
-wire('tool-zoom-fit', () => actions.zoomToFit());
-wire('tool-zoom-selection', () => actions.zoomToSelection());
-wire('tool-fonts', () => actions.browseFonts());
-wire('tool-new-group', () => actions.groupSelection());
-wire('tool-move', () => actions.setTool('move'));
-wire('tool-brush', () => actions.setTool('brush'));
+wire('tool-export', () => actions.exportImages());
+wire('menu-new', () => projectActions.create());
+wire('menu-projects', () => actions.showProjects());
+wire('menu-open', () => actions.openProjectFile());
+wire('menu-save', () => actions.saveProjectFile());
+wire('menu-fonts', () => fontsWindow.open());
+wire('menu-more-fonts', () => fontsWindow.open({ more: true }));
 // The brush's cursor is drawn on the canvas, so it has to go when the pointer does.
 canvas.addEventListener('pointerleave', () => setInteraction({ brush: null }));
-wire('tool-export', () => actions.exportImages());
-wire('tool-save-project', () => actions.saveProjectFile());
-wire('tool-open-project', () => actions.openProjectFile());
 
-document.getElementById('project-file').addEventListener('change', async (event) => {
-  const file = event.target.files?.[0];
-  event.target.value = ''; // so re-opening the same file fires again
-  if (!file) return;
+/** Opens a project from a file, next to the ones that are here. */
+async function openFile(file) {
   const bundle = await projectFromFile(file);
-  if (!bundle) {
-    saveStatus.textContent = 'That file is not a Scriptorium project';
-    saveStatus.classList.add('is-failed');
-    return;
-  }
-  // Opening a file ADDS a project. If its project is already stored here (a copy
-  // saved from this browser), it is opened under a new id instead of silently
-  // replacing the stored one, which may be newer than the file.
+  if (!bundle) return setStatus(`“${file.name}” is not a Handouts project.`);
+  // If its project is already here (a copy saved from this PC), it opens under a new id
+  // instead of replacing the one here, which may be newer than the file.
   await flushCurrentProject();
   const collides = await hasProject(bundle.document?.id);
   needsInitialFit = true;
   isolated = null;
   if (await restore(bundle, 'file', { reidentify: collides })) await setActiveProject(store.document.id);
-  refreshProjects();
+}
+
+/** What a file is for is in what it is. */
+const takeIn = (file) => (/\.json$/i.test(file.name) ? openFile(file) : file.type.startsWith('image/') ? actions.addPicture(file) : setStatus(`“${file.name}” is not a picture or a project.`));
+
+function onFile(id, run) {
+  document.getElementById(id).addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = ''; // so the same file can be chosen again
+    if (file) run(file);
+  });
+}
+onFile('project-file', openFile);
+onFile('picture-file', (file) => actions.addPicture(file, pictureFor));
+
+const holdsFile = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
+// Without this the window leaves for the dropped file.
+window.addEventListener('dragover', (event) => {
+  if (!holdsFile(event)) return;
+  event.preventDefault();
+  canvasWrap.classList.add('is-dropping');
+});
+window.addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget) canvasWrap.classList.remove('is-dropping');
+});
+window.addEventListener('drop', (event) => {
+  canvasWrap.classList.remove('is-dropping');
+  if (!holdsFile(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer.files[0]) takeIn(event.dataTransfer.files[0]);
 });
 
 function updateIsolateBanner() {
   const banner = document.getElementById('isolate-banner');
   const group = isolatedGroup();
   banner.hidden = !group;
-  if (group) banner.textContent = `Isolating “${group.name}” — I or Esc to stop`;
+  if (group) banner.textContent = `Only “${group.name}”. I or Esc shows the rest`;
 }
-
-function updateZoomLabel() {
-  const label = document.getElementById('zoom-label');
-  if (label) label.textContent = `${Math.round(camera.zoom * 100)}%`;
-}
-
-renderInto(
-  document.getElementById('shortcut-list'),
-  keyboard.shortcuts
-    .filter((shortcut, index, all) => all.findIndex((other) => other.help === shortcut.help) === index)
-    .map((shortcut) =>
-      el(
-        'div',
-        { class: 'shortcut' },
-        el('kbd', {
-          text: [shortcut.ctrl ? 'Ctrl' : null, shortcut.shift ? 'Shift' : null, shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key]
-            .filter(Boolean)
-            .join(' + '),
-        }),
-        el('span', { text: shortcut.help }),
-      ),
-    ),
-);
 
 // --- first run -------------------------------------------------------------
 
@@ -967,8 +1060,7 @@ async function restore(bundle, source, { reidentify = false } = {}) {
       store.clearHistory();
     }
     if (!result.ok) {
-      saveStatus.textContent = result.reason;
-      saveStatus.classList.add('is-failed');
+      setStatus(result.reason);
       return false;
     }
     // Restoring the camera makes reopening feel like never having left, and
@@ -976,9 +1068,11 @@ async function restore(bundle, source, { reidentify = false } = {}) {
     if (camera.restore(bundle.view)) needsInitialFit = false;
 
     if (result.imagesFailed > 0) {
-      saveStatus.textContent = `Opened — ${result.imagesFailed} image(s) could not be read`;
-      saveStatus.classList.add('is-failed');
+      setStatus(`Opened, but ${result.imagesFailed === 1 ? 'one picture' : `${result.imagesFailed} pictures`} could not be read.`);
     }
+    // The page is shown in its own fonts from the start. A slow one is not waited for.
+    getScenes();
+    await Promise.race([preloadFonts(), new Promise((resolve) => setTimeout(resolve, 1500))]);
     requestRender();
     return true;
   } finally {
@@ -1023,8 +1117,28 @@ function wantsFreshStart() {
   return new URLSearchParams(location.search).has('fresh');
 }
 
+/** "Start a new one" on the start screen. */
+const wantsNewProject = () => new URLSearchParams(location.search).has('new');
+
+const claude = createClaude({
+  store,
+  getScenes,
+  measure,
+  isBusy: () => Boolean(pointer?.busy || store.inTransaction || interaction.editingBlockId),
+  show: (handoutId) => {
+    store.setActiveHandout(handoutId);
+    actions.zoomToHandout();
+  },
+  say: setStatus,
+});
+/** The app's way in for a request of Claude's (src-tauri/src/claude.rs). */
+window.runForClaude = async (id, tool, wanted) => {
+  const answer = await claude.run(tool, wanted);
+  await fetch(`/api/claude/answer?id=${id}`, { method: 'POST', body: JSON.stringify(answer) });
+};
+
 async function boot() {
-  await loadPrefs();
+  await Promise.all([loadPrefs(), loadCharacters()]);
   let restored = false;
   try {
     if (!wantsFreshStart()) {
@@ -1046,11 +1160,17 @@ async function boot() {
     await autosave.saveNow();
     await setActiveProject(store.document.id);
   }
-  refreshProjects();
+  if (wantsNewProject()) {
+    history.replaceState(null, '', location.pathname); // a reload must not make another
+    if (restored) await projectActions.create();
+  }
   if (storageProblem()) {
-    saveStatus.textContent = 'Not saving — this browser refused storage';
+    saveStatus.textContent = 'Not saved: there is no room';
     saveStatus.classList.add('is-failed');
   }
+  loadFonts().catch(() => {}); // the list says so itself
+  const waiting = await takeFile('handouts');
+  if (waiting) await takeIn(waiting);
   requestRender(); // the opening zoom-to-fit happens in the first frame, see above
   window.scriptorium.booted = true;
 }
@@ -1071,15 +1191,22 @@ async function boot() {
  * Reading favourites or swatches that way reports the defaults however well the
  * app is working. This is the editor's actual instance.
  */
+keepLook('handouts', () => {
+  const scene = activeScene();
+  return scene && renderArtboard(scene, { scale: 0.7 });
+}, { top: true });
+
 window.scriptorium = {
+  claude,
   store,
   camera,
   actions,
   getScenes,
   renderNow: frame,
   booted: false,
-  fontPanel,
-  dock,
+  fontPanel: fontList,
+  fontsWindow,
+  openFile,
   layersPanel: layers,
   maskBrush,
   getTool: () => tool,

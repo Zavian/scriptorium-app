@@ -32,7 +32,7 @@
  *   double click text      edit it in place
  */
 
-import { topLayerAt, handoutAt, hitTestHandles, hitTestPageHandles, layersInRect, screenToLayerLocal } from './hit-test.js';
+import { coversPage, topLayerAt, handoutAt, hitTestHandles, hitTestPageHandles, layersInRect, screenToLayerLocal } from './hit-test.js';
 import { buildSnapTargets, snapBounds, guidesToScreen, SNAP_TOLERANCE_SCREEN } from './snapping.js';
 import { RESIZE_HANDLES } from '../render/handles.js';
 
@@ -385,7 +385,7 @@ export function createPointerController({
   // --- event wiring -------------------------------------------------------
 
   function onPointerDown(event) {
-    if (event.button === 2) return; // right button is reserved for the browser menu
+    if (event.button === 2) return; // the right-click menu, handouts/right-click.js
     capturePointer(event.pointerId);
     const point = screenPoint(event);
 
@@ -443,6 +443,13 @@ export function createPointerController({
 
     const hit = topLayerAt(point, current.resolved, current.handout, camera);
     if (!hit) {
+      // A paper picked from its button can still be dragged; a click on it goes to the page.
+      const paper = store.selection.length === 1 && layerById(current, store.selection[0]);
+      if (paper && !paper.locked && coversPage(paper, current.handout)) {
+        beginMoveLayers(point);
+        if (gesture) gesture.toPage = true;
+        return;
+      }
       if (!event.shiftKey) store.clearSelection();
       gesture = { mode: 'marquee', origin: point, additive: event.shiftKey };
       return;
@@ -467,7 +474,7 @@ export function createPointerController({
     if (!scene) return;
     let layer = store.selection.length === 1 ? layerById(scene, store.selection[0]) : null;
     if (!layer) {
-      layer = topLayerAt(point, scene.resolved, scene.handout, camera);
+      layer = topLayerAt(point, scene.resolved, scene.handout, camera, { includePapers: true });
       if (layer) store.select(layer.id);
     }
     if (!layer || layer.locked) return;
@@ -565,6 +572,7 @@ export function createPointerController({
     if (gesture?.mode === 'brush') brush.end();
     if (gesture) {
       store.commit();
+      if (gesture.toPage && !gesture.moved) store.clearSelection();
       setInteraction({ marquee: null, guides: [] });
     }
     gesture = null;

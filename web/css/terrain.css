@@ -1,580 +1,255 @@
-/*
- * terrain.css -- the Terrain tab's floating panel (CLAUDE.md decision 60). Everything
- * else on that page is the shared chrome.
- *
- * The panel floats because the map is the work: it fills the window, and the panel
- * covers one corner of it. The colours are app.css's.
- */
+/* terrain.css -- what only Terrain has: the box with the small map, the side view, the sun. */
 
-.terrain-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
-  position: relative;
-  overflow: hidden;
+.stage > .terrain-overlay {
+  pointer-events: none;
 }
 
-.terrain-wrap > canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.map-box {
+  right: var(--gap);
+  bottom: var(--gap);
+  display: grid;
+  gap: 0.75rem;
+  width: 14.25rem;
+  padding: 0.75rem;
+}
+
+.map-box .button {
+  padding-inline: 0.4rem;
+}
+
+.map-box .button .drawn {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.mini-map {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  background: var(--well);
+  cursor: grab;
   touch-action: none;
 }
 
-.terrain-wrap > .terrain-overlay {
-  pointer-events: none;
+.mini-map canvas {
+  display: block;
+  width: 100%;
 }
 
-.terrain-help {
+.height-here {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  margin: 0;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  padding: 0.1rem 0.8rem;
+  border-radius: 1rem;
+  background: var(--note);
+  color: #f4f4f1;
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
-  font-size: 12px;
-  color: var(--text);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.7);
 }
 
-.canvas-empty:not([hidden]) ~ .terrain-help {
+.height-here:empty {
   display: none;
 }
 
-/* The panel is on the left, so what the page says goes in the middle. */
-.terrain-wrap .status-line {
-  left: 50%;
-  transform: translateX(-50%);
+/* The variables and the light open over the side view, so both can be seen. */
+.has-side .beside {
+  bottom: calc(var(--gap) + 20.4rem + 1.2rem);
+  max-height: calc(100vh - var(--gap) * 2 - var(--bar) - 20.4rem - 1.2rem);
 }
 
-.terrain-panel {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 300px;
-  max-height: calc(100% - 24px);
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  font-size: 13px;
+/* The map from the side, along the foot of the window. */
+.side-view {
+  left: calc(var(--gap) + var(--card) + 1.2rem);
+  right: calc(var(--gap) + 14.25rem + 1.2rem);
+  bottom: var(--gap);
+  height: 20.4rem;
   overflow: hidden;
 }
 
-.tp-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  flex: 0 0 auto;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border);
-}
-
-.tp-tabs button {
-  appearance: none;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 10px 0 8px;
-  color: var(--text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tp-tabs button:hover {
-  color: var(--text);
-}
-
-.tp-tabs button[aria-selected="true"] {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.tp-tabs button:focus-visible {
-  outline-offset: -3px;
-}
-
-.tp-pane {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 14px 12px;
-}
-
-.tp-pane section {
-  display: grid;
-  gap: 9px;
-  padding: 12px 0;
-}
-
-.tp-pane section + section {
-  border-top: 1px solid var(--border);
-}
-
-.tp-stack {
-  display: grid;
-  gap: 9px;
-}
-
-.tp-pane h3 {
+.side-view .side-top {
+  position: absolute;
+  inset: 0.75rem 0.9rem auto 1.65rem;
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 1.05rem;
+}
+
+.side-view h2 {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.side-view .note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-view canvas {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 15.6rem;
+  touch-action: none;
+}
+
+.has-side .foot {
+  bottom: calc(var(--gap) + 20.4rem + 1.2rem);
+}
+
+.sun {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.sun-dial {
+  flex: none;
+  width: 11.1rem;
+  height: 11.1rem;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sun-number {
+  display: flex;
   align-items: baseline;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 2rem;
+  font-weight: 800;
 }
 
-.tp-now {
-  color: var(--accent);
-}
-
-.tp-aside {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.tp-hint {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.tp-hint kbd {
-  white-space: nowrap;
-  font: inherit;
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 0 4px;
-}
-
-.tp-tools {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
-}
-
-.tp-tools button,
-.tp-segments button,
-.tp-quick button {
-  appearance: none;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.tp-tools button {
-  display: grid;
-  place-items: center;
-  height: 34px;
-  padding: 0;
-}
-
-.tp-tools svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tp-tools button:hover,
-.tp-segments button:hover,
-.tp-quick button:hover {
-  border-color: var(--text-muted);
-}
-
-.tp-tools .is-on,
-.tp-segments .is-on,
-.tp-quick .is-on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-bright);
-}
-
-.tp-segments {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-}
-
-.tp-segments button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 4px;
-}
-
-#terrain-aim[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-bright);
-}
-
-.tp-presets .tp-segments {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.tp-preset {
-  display: flex;
-}
-
-.tp-preset svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-}
-
-.tp-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.tp-dot.is-soft {
-  background: radial-gradient(circle, currentColor, transparent 70%);
-}
-
-.tp-dot.is-standard {
-  background: radial-gradient(circle, currentColor 35%, transparent 72%);
-}
-
-.tp-quick {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
-}
-
-.tp-quick button {
-  height: 26px;
-  padding: 0;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tp-row {
-  display: grid;
-  grid-template-columns: 62px 1fr 84px;
-  align-items: center;
-  gap: 8px;
-}
-
-.tp-row.is-wide {
-  grid-template-columns: 62px 1fr;
-}
-
-.tp-row.is-wide .colour-field {
-  grid-column: 2;
-}
-
-.tp-row input[type="range"] {
-  appearance: none;
-  width: 100%;
-  min-width: 0;
-  height: 18px;
-  margin: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.tp-row input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent) var(--at, 0%), var(--border-strong) var(--at, 0%));
-}
-
-.tp-row input[type="range"]::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border-radius: 50%;
-  background: var(--accent-bright);
-  border: 2px solid var(--bg);
-}
-
-.tp-number {
-  position: relative;
-}
-
-.tp-number input {
-  width: 100%;
-  height: 26px;
-  padding: 0 22px 0 6px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  color: var(--text);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.tp-number input:last-child {
-  padding-right: 8px;
-}
-
-/* The variable a number comes from: a button in the box, and its name under the slider. */
-.tp-link,
-.tp-remove {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.tp-link {
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 22px;
-  height: 22px;
-}
-
-.tp-link svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-}
-
-.tp-link:hover,
-.tp-remove:hover {
-  color: var(--text);
-  background: var(--border);
-}
-
-.tp-link.is-on {
-  color: var(--accent-bright);
-  background: var(--accent-soft);
-}
-
-.tp-linked {
-  grid-column: 2 / -1;
-  margin-top: -6px;
-  overflow: hidden;
-  color: var(--accent-bright);
-  font-size: 12px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tp-variables {
-  position: fixed;
-  z-index: 40;
-  display: grid;
-  gap: 10px;
-  width: 260px;
-  max-height: 70vh;
-  padding: 12px;
-  overflow-y: auto;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-}
-
-.tp-variables h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tp-variables form,
-.tp-variable-list {
-  display: grid;
-  gap: 4px;
-}
-
-.tp-variable-list button {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--text);
-  font: inherit;
+.sun-number .big-number {
+  width: 1.8em;
+  margin-left: -0.3rem;
+  font-size: 2rem;
   text-align: left;
-  cursor: pointer;
 }
 
-.tp-variable-list button:hover:enabled {
-  background: var(--bg-raised);
+/* Variables. A row picks one; its number and name can be changed after "Change them". */
+.variable-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.65rem;
+  padding: 0.4rem 1.2rem;
+  border-radius: 1.2rem;
+  background: var(--tile);
+  text-align: left;
 }
 
-.tp-variable-list button:disabled {
-  color: var(--text-muted);
-  cursor: default;
+.variable-pick:hover:enabled {
+  background: var(--tile-up);
 }
 
-.tp-variable-list .is-on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+.variable-pick.is-on {
+  background: var(--hi);
+  color: var(--on);
 }
 
-.tp-variable-list span:first-child {
+.variable-pick span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.variable-pick strong {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.tp-variable-new {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
+.variable-pick small {
+  font-size: 1.3rem;
+  color: var(--dim);
 }
 
-.tp-variable-offset {
+.variable-pick.is-on small {
+  color: inherit;
+}
+
+.variable-pick > strong {
+  flex: none;
+  font-size: 1.9rem;
+  font-weight: 800;
+}
+
+.variable-list {
   display: grid;
-  grid-template-columns: 1fr 84px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.6rem 3.3rem;
+  gap: 0.2rem 0.6rem;
   align-items: center;
 }
 
-.tp-variable-offset input,
-.tp-variable-new input,
-.tp-variable input {
-  min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  color: var(--text);
-  font: inherit;
-}
-
-.tp-variable {
-  display: grid;
-  grid-template-columns: 1fr 72px 28px;
-  gap: 4px 6px;
-}
-
-.tp-variable .tp-hint {
+.variable-row .note {
   grid-column: 1 / -1;
+  padding-left: 1.3rem;
 }
 
-.tp-number span {
-  position: absolute;
-  right: 6px;
-  top: 5px;
-  font-size: 11px;
-  color: var(--text-muted);
-  pointer-events: none;
+.variable-row .box:nth-child(2) {
+  text-align: right;
 }
 
-.tp-row select {
-  height: 28px;
-  padding: 0 6px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  color: var(--text);
-  font: inherit;
-}
-
-.tp-switch {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-}
-
-.tp-switch input {
-  appearance: none;
-  position: relative;
-  width: 34px;
-  height: 18px;
-  margin: 0;
-  border-radius: 9px;
-  background: var(--border-strong);
-  cursor: pointer;
-  transition: background 140ms ease-out;
-}
-
-.tp-switch input::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--text);
-  transition: transform 140ms ease-out;
-}
-
-.tp-switch input:checked {
-  background: var(--accent);
-}
-
-.tp-switch input:checked::after {
-  transform: translateX(16px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tp-switch input,
-  .tp-switch input::after {
-    transition: none;
-  }
-}
-
-.tp-pane .tp-pair {
+.offset {
   display: grid;
-  gap: 9px;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-}
-
-.tp-pane .tp-pair.is-grid {
-  grid-auto-flow: row;
-  grid-template-columns: 1fr 1fr;
-}
-
-.tp-pair .button {
-  padding: 6px 8px;
-}
-
-.tp-foot {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-raised);
 }
 
-.tp-under {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.offset input.box {
+  width: 7rem;
+  text-align: center;
 }
 
-.tp-foot .button {
-  padding: 7px 12px;
+/* The little button beside a number, and the variable it comes from. */
+.link-button {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.7rem;
+  color: var(--dim);
+}
+
+.link-button:hover {
+  background: var(--tile);
+  color: var(--ink);
+}
+
+.link-button.is-on {
+  background: none;
+  color: var(--hi);
+}
+
+.linked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  height: 3.3rem;
+  margin-top: 0.3rem;
+  padding: 0 0.9rem 0 1.2rem;
+  border: 2px solid var(--hi);
+  border-radius: 1.65rem;
+  background: var(--tile);
+  font-weight: 700;
+}
+
+.linked b {
+  color: var(--hi);
+  font-weight: 700;
 }

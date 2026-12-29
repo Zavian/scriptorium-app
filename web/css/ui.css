@@ -1,0 +1,1722 @@
+/*
+ * ui.css -- every part of the interface, once. Pages only add what is theirs alone.
+ *
+ * SIZE. 1rem is 10px at the normal size, and every part is sized in rem, so `--ui-size` is
+ * the one number that makes all of it bigger or smaller (js/ui/size.js sets it).
+ * COLOUR. A tool is one palette, chosen by `data-tool` on any element: <html> for a page,
+ * a row in the switcher for the tool it stands for. Nothing else names a colour.
+ */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: local('Bricolage Grotesque'), url('/vendor/bricolage-grotesque/bricolage-grotesque.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --ui-size: 1;
+  --page: #101418;
+  --shade: rgba(8, 10, 12, 0.62);
+  --note: rgba(16, 20, 24, 0.92);
+  --lift: 0 0.9rem 2.4rem rgba(0, 0, 0, 0.4);
+  --warn: #ffb07a;
+  --ok: #8fd694;
+  /* How work is going, the same in every tool, each with what is written on it. */
+  --busy: #8cc4ff;
+  --on-busy: #08233f;
+  --on-ok: #0d2c14;
+  --bad: #ff9187;
+  --on-bad: #420c07;
+  --ui-font: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  /* The gap to the edge of the window, and the width of the card and the panel. */
+  --gap: 1.5rem;
+  --card: 25.6rem;
+  /* What the app's window has at its top; see js/ui/window-bar.js. */
+  --bar: 0rem;
+  --top: calc(8.4rem + var(--bar));
+  color-scheme: dark;
+}
+
+.in-window {
+  --bar: 3.2rem;
+}
+
+/* bg: panels. well: sunk into a panel. tile: buttons on it. hi: chosen, and the main button.
+   on: what is written on hi. i-*: a drawn icon's light, grey, accent and line; s-*: on hi. */
+:root,
+[data-tool='terrain'] {
+  --bg: #1b2621; --well: #121a16; --tile: #2a3931; --tile-up: #35473d; --ink: #f1f6f0; --dim: #b5c4ba;
+  --hi: #b9e05a; --hi-up: #c8ea78; --on: #12301f; --edge: #0c2a1b;
+  --logo-g: #7fb596; --logo-l: #f1f8ec; --logo-a: #b9e05a;
+  --i-l: #eef4ec; --i-g: #7fa490; --i-a: #b9e05a; --i-e: #0c1712;
+  --s-l: #ffffff; --s-g: #86ad34; --s-a: #17573b; --s-e: #12301f;
+}
+
+[data-tool='diorama'] {
+  --bg: #221f30; --well: #16141f; --tile: #343047; --tile-up: #423d59; --ink: #f4f2fb; --dim: #c1bbd6;
+  --hi: #b7a4ff; --hi-up: #c8b9ff; --on: #1d1050; --edge: #1d1050;
+  --logo-g: #7d72a8; --logo-l: #f5f2ff; --logo-a: #b7a4ff;
+  --i-l: #f3f0fc; --i-g: #8a80b0; --i-a: #b7a4ff; --i-e: #100d1c;
+  --s-l: #ffffff; --s-g: #8670dc; --s-a: #46309e; --s-e: #1d1050;
+}
+
+[data-tool='handouts'] {
+  --bg: #2a241b; --well: #16130f; --tile: #3d3527; --tile-up: #4d4331; --ink: #faf4e8; --dim: #cfc2aa;
+  --hi: #f0b53f; --hi-up: #f7c560; --on: #33160a; --edge: #33160a;
+  --logo-g: #a08352; --logo-l: #fff6e6; --logo-a: #f0b53f;
+  --i-l: #fff6e6; --i-g: #a98d5e; --i-a: #f0b53f; --i-e: #17110a;
+  --s-l: #ffffff; --s-g: #c07f13; --s-a: #8a3a12; --s-e: #33160a;
+}
+
+/* The start screen and the switcher belong to no tool. */
+[data-tool='none'] {
+  --bg: #0e1215; --well: #0a0d0f; --tile: #262c31; --tile-up: #333b42; --ink: #f4f4f1; --dim: #b8bec2;
+  --hi: #f4f4f1; --hi-up: #ffffff; --on: #101418; --edge: #101418;
+}
+
+html[data-tool='handouts'] {
+  --page: #16130f;
+}
+
+html {
+  font-size: calc(10px * var(--ui-size));
+  height: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* `hidden` means hidden: any `display` a part sets would beat the browser's own rule. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+  color: var(--ink);
+  accent-color: var(--hi);
+  font-family: var(--ui-font);
+  font-size: 1.3rem;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  /* Words on the screen are not a page to select; text boxes still are. */
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+a,
+img {
+  -webkit-user-drag: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+:disabled {
+  opacity: 0.45;
+  cursor: default !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--hi);
+  color: var(--on);
+}
+
+::-webkit-scrollbar {
+  width: 1rem;
+  height: 1rem;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 3.6rem;
+  background: var(--dim);
+  border: 0.3rem solid var(--bg);
+  border-radius: 0.6rem;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--hi);
+}
+
+/* --- icons ------------------------------------------------------------------ */
+
+.drawn,
+.line-icon {
+  display: block;
+  flex: none;
+}
+
+.drawn {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.line-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logo {
+  display: block;
+  flex: none;
+  width: 4.8rem;
+  height: 4.8rem;
+}
+
+/* A drawn icon on anything chosen is drawn in the other colours. */
+.is-on,
+.is-main {
+  --i-l: var(--s-l);
+  --i-g: var(--s-g);
+  --i-a: var(--s-a);
+  --i-e: var(--s-e);
+}
+
+/* --- buttons ------------------------------------------------------------------ */
+
+/* A round button with a line icon. */
+.round-button,
+.small-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 1.8rem;
+  background: var(--tile);
+  color: var(--ink);
+}
+
+/* A little square one with a drawn icon. */
+.small-button {
+  width: 3.3rem;
+  height: 3.3rem;
+  border-radius: 1.05rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.6rem;
+  padding: 0.4rem 1.5rem;
+  border-radius: 1.8rem;
+  background: var(--tile);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.button.is-main {
+  min-height: 4.2rem;
+  padding: 0 2rem 0 1.5rem;
+  border-radius: 2.1rem;
+  background: var(--hi);
+  color: var(--on);
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.button.is-main:not(:has(svg)) {
+  padding-inline: 2rem;
+}
+
+.button.is-main .drawn {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.button.is-big {
+  min-height: 5.1rem;
+  border-radius: 2.6rem;
+  font-size: 1.7rem;
+}
+
+.round-button:hover:enabled,
+.small-button:hover:enabled,
+.button:hover:enabled,
+a.button:hover {
+  background: var(--tile-up);
+}
+
+.button.is-main:hover:enabled,
+a.button.is-main:hover {
+  background: var(--hi-up);
+}
+
+.round-button.is-on,
+.small-button.is-on,
+.button.is-on {
+  background: var(--hi);
+  color: var(--on);
+}
+
+/* A button that shows how its own work is going. */
+.button.is-status {
+  transition: background 260ms cubic-bezier(0.16, 1, 0.3, 1), color 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.button.is-status[data-status='busy'],
+.button.is-status[data-status='busy']:hover {
+  background: var(--busy);
+  color: var(--on-busy);
+  cursor: progress;
+}
+
+.button.is-status[data-status='done'],
+.button.is-status[data-status='done']:hover {
+  background: var(--ok);
+  color: var(--on-ok);
+}
+
+.button.is-status[data-status='failed'],
+.button.is-status[data-status='failed']:hover {
+  background: var(--bad);
+  color: var(--on-bad);
+}
+
+.button.is-status[data-status='busy'] svg {
+  animation: turn 800ms linear infinite;
+}
+
+.button.is-status.is-fresh[data-status='done'] path {
+  stroke-dasharray: 24;
+  animation: draw 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.button.is-status.is-fresh[data-status='failed'] {
+  animation: nudge 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
+@keyframes nudge {
+  20% {
+    transform: translateX(-0.5rem);
+  }
+  50% {
+    transform: translateX(0.35rem);
+  }
+  75% {
+    transform: translateX(-0.15rem);
+  }
+}
+
+/* What went wrong, in full. */
+.problem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem 1rem;
+  padding: 1.35rem;
+  border-radius: 1.05rem;
+  background: var(--bad);
+  color: var(--on-bad);
+  font-size: 1.5rem;
+  line-height: 1.4;
+  user-select: text;
+  animation: arrive 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.problem strong {
+  font-size: 1.7rem;
+  line-height: 1.25;
+}
+
+.problem p {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.problem .small-button,
+.problem .small-button:hover {
+  background: none;
+  color: inherit;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-0.8rem);
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.row > .button {
+  flex: 1;
+  padding-inline: 0.6rem;
+}
+
+/* --- the top of the window --------------------------------------------------------- */
+
+.window-bar {
+  position: fixed;
+  z-index: 100;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  height: var(--bar);
+  app-region: drag;
+  view-transition-name: window-bar;
+}
+
+.window-buttons {
+  display: flex;
+  border-bottom-left-radius: 1.2rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink);
+  app-region: no-drag;
+}
+
+.window-buttons button {
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+}
+
+.window-buttons .line-icon {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+.window-buttons button:hover {
+  background: var(--tile-up);
+}
+
+.window-buttons #window-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+/* --- the frame ------------------------------------------------------------------ */
+
+/* The picture is the window; everything else floats over it. */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--page);
+}
+
+.stage > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.floating {
+  position: fixed;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 1.95rem;
+  box-shadow: var(--lift);
+}
+
+.top-left,
+.top-right {
+  top: calc(var(--gap) + var(--bar));
+  display: flex;
+  align-items: center;
+  border-radius: 3rem;
+}
+
+.top-left {
+  left: var(--gap);
+  gap: 1.05rem;
+  padding: 0.6rem 2rem 0.6rem 0.9rem;
+}
+
+.top-right {
+  right: var(--gap);
+  gap: 0.6rem;
+  padding: 0.9rem;
+}
+
+.switch-button {
+  border-radius: 1.4rem;
+}
+
+.switch-button:hover .logo {
+  transform: scale(1.06);
+}
+
+.logo {
+  transition: transform 140ms ease-out;
+}
+
+.top-name {
+  display: grid;
+  line-height: 1.2;
+}
+
+.top-name strong {
+  max-width: 30rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* Never narrower than the everyday words, so a save moves nothing (decision 51). */
+.save-status {
+  min-width: 13rem;
+  max-width: 30rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.is-failed {
+  color: var(--warn);
+}
+
+.foot {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: var(--gap);
+  transform: translateX(-50%);
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.foot > * {
+  pointer-events: auto;
+}
+
+.say {
+  max-width: min(72rem, calc(100vw - 60rem));
+  padding: 0.6rem 1.35rem;
+  border-radius: 1.5rem;
+  background: var(--note);
+  color: #f4f4f1;
+  text-align: center;
+  pointer-events: none;
+}
+
+.say:empty,
+#status-line:not(:empty) ~ .hint-line {
+  display: none;
+}
+
+.tool-bar {
+  position: static;
+  display: flex;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  border-radius: 2.1rem;
+}
+
+.tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.8rem;
+  height: 5.1rem;
+  padding-top: 0.9rem;
+  border-radius: 1.35rem;
+  background: var(--tile);
+  color: var(--dim);
+}
+
+/* Not a tool to work with, so a little away from them. */
+.tool.is-apart {
+  margin-left: 1.35rem;
+}
+
+.tool.is-apart::before {
+  content: '';
+  position: absolute;
+  left: -0.95rem;
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--tile-up);
+}
+
+.tool .drawn {
+  width: 3.15rem;
+  height: 3.15rem;
+}
+
+.tool-key {
+  position: absolute;
+  left: 0.65rem;
+  top: 0.25rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.tool:hover:enabled {
+  background: var(--tile-up);
+}
+
+.tool.is-on {
+  background: var(--hi);
+  color: var(--on);
+}
+
+/* --- cards and panels --------------------------------------------------------------- */
+
+.card,
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--top) - var(--gap));
+  overflow: hidden;
+}
+
+.card {
+  left: var(--gap);
+  bottom: var(--gap);
+  width: var(--card);
+}
+
+.panel {
+  right: var(--gap);
+  top: var(--top);
+  width: var(--card);
+}
+
+/* Beside the card, for what one of its settings opens. */
+/* Opened by hand, so it goes over what was there already. */
+.beside {
+  z-index: 11;
+  left: calc(var(--gap) + var(--card) + 1.2rem);
+  bottom: var(--gap);
+  width: 26.7rem;
+  max-height: calc(100vh - var(--gap) * 2 - var(--bar));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  padding: 1.35rem 1.35rem 0;
+}
+
+.head-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.head h2,
+.head-name {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.head-name {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  text-overflow: ellipsis;
+}
+
+.head-name::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.head-name:hover:enabled {
+  background: var(--tile);
+}
+
+.head-name:focus {
+  background: var(--well);
+  outline: 2px solid var(--dim);
+}
+
+.head-name:focus::placeholder {
+  opacity: 0.5;
+}
+
+.note {
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  text-wrap: pretty;
+}
+
+.note.is-problem,
+.warning {
+  color: var(--warn);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.35rem 1.35rem;
+}
+
+/* The scrollbar sits in the padding, so nothing moves when there is one. */
+.body.is-scrolling {
+  padding-right: 0.35rem;
+}
+
+.has-more:not(.floating) {
+  position: relative;
+}
+
+.has-more::after {
+  content: 'More below';
+  position: absolute;
+  inset: auto 0 0;
+  padding: 2.4rem 0 0.6rem;
+  background: linear-gradient(transparent, var(--bg) 60%);
+  text-align: center;
+  color: var(--hi);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.block + .block.is-apart,
+.is-apart {
+  border-top: 1.5px solid var(--tile);
+  padding-top: 1rem;
+}
+
+.name {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+/* --- a setting with a slider ----------------------------------------------------------- */
+
+.slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.slider-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.slider-top .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.slider-number {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.slider-number input,
+.big-number {
+  width: 5.4rem;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: none;
+  text-align: right;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-number input:hover:enabled,
+.big-number:hover:enabled {
+  background: var(--tile);
+}
+
+.slider-number input:focus,
+.big-number:focus {
+  background: var(--well);
+  outline: 2px solid var(--dim);
+}
+
+.unit {
+  font-weight: 500;
+}
+
+input[type='range'] {
+  --at: 0%;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 1.8rem;
+  background: none;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(90deg, var(--hi) var(--at), var(--tile) var(--at));
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-top: -0.5rem;
+  border-radius: 50%;
+  background: var(--hi);
+  box-shadow: 0 0 0 0.3rem var(--bg);
+}
+
+input[type='range']:hover::-webkit-slider-thumb {
+  background: var(--hi-up);
+}
+
+/* --- choosing one ------------------------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.tile {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.15rem;
+  min-height: 6.2rem;
+  padding: 0.5rem 0.15rem 0.6rem;
+  border-radius: 1.2rem;
+  background: var(--tile);
+  color: var(--ink);
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.tile:hover:enabled {
+  background: var(--tile-up);
+}
+
+.tile.is-on {
+  background: var(--hi);
+  color: var(--on);
+  font-weight: 700;
+}
+
+.tile svg {
+  height: 4.2rem;
+  width: auto;
+}
+
+.tile.is-low svg {
+  height: 2.6rem;
+}
+
+/* The picture beside the word, for words too long to share a row of three. */
+.tiles.is-wide .tile {
+  grid-template-columns: 3.4rem auto;
+  justify-content: start;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 4.2rem;
+  padding: 0.3rem 0.9rem;
+}
+
+.tiles.is-wide .tile svg {
+  justify-self: center;
+  height: 2.4rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.chip {
+  flex: 1 1 auto;
+  min-width: 3.6rem;
+  height: 3.3rem;
+  padding: 0 0.9rem;
+  border-radius: 1.65rem;
+  background: var(--tile);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip:hover:enabled {
+  background: var(--tile-up);
+}
+
+.chip.is-on {
+  background: var(--hi);
+  color: var(--on);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 1.95rem;
+  background: var(--well);
+}
+
+.tab {
+  flex: 1 1 auto;
+  height: 3.3rem;
+  padding: 0 0.8rem;
+  border-radius: 1.65rem;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--tile);
+  color: var(--ink);
+}
+
+/* A drop-down with its label in front of it, or on its own. */
+select {
+  appearance: none;
+  min-width: 0;
+  height: 3.45rem;
+  padding: 0 3rem 0 1.5rem;
+  border: 0;
+  border-radius: 1.75rem;
+  background-color: var(--tile);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 1.75rem center, right 1.25rem center;
+  background-size: 0.5rem 0.5rem;
+  background-repeat: no-repeat;
+  color: var(--ink);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select:hover:enabled {
+  background-color: var(--tile-up);
+}
+
+option {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.between > select {
+  flex: 0 1 auto;
+  max-width: 70%;
+}
+
+/* --- on or off ----------------------------------------------------------------------------- */
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.3rem;
+  font-size: 1.4rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 4.5rem;
+  height: 2.55rem;
+  border-radius: 1.3rem;
+  background: var(--tile);
+  cursor: pointer;
+  transition: background 140ms ease-out;
+}
+
+.switch input::after {
+  content: '';
+  position: absolute;
+  left: 0.3rem;
+  top: 0.3rem;
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 140ms ease-out;
+}
+
+.switch input:checked {
+  background: var(--hi);
+}
+
+.switch input:checked::after {
+  background: var(--on);
+  transform: translateX(1.95rem);
+}
+
+input[type='checkbox']:not([role='switch']) {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+/* --- typing ---------------------------------------------------------------------------------- */
+
+.box,
+input[type='text'].box,
+textarea.box {
+  width: 100%;
+  min-width: 0;
+  height: 3.6rem;
+  padding: 0 1.2rem;
+  border: 1.5px solid var(--dim);
+  border-radius: 1.2rem;
+  background: var(--bg);
+  font-weight: 700;
+}
+
+.box:focus {
+  outline: none;
+  border-color: var(--hi);
+}
+
+.box::placeholder {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+/* A box to type in with its button behind it. */
+.save-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.key-window {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.key-window .head {
+  padding: 0;
+}
+
+/* --- menus and lists --------------------------------------------------------------------------- */
+
+.menu {
+  position: relative;
+}
+
+.menu-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 1.4rem);
+  right: 0;
+  display: grid;
+  gap: 0.3rem;
+  width: 27rem;
+  max-height: calc(100vh - 10rem - var(--bar));
+  overflow-y: auto;
+  padding: 0.9rem;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0.4rem 1.2rem;
+  border-radius: 1.2rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.menu-item:hover:enabled,
+.menu-item:focus-visible {
+  background: var(--tile);
+}
+
+.key {
+  margin-left: auto;
+  color: var(--dim);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.menu-line {
+  height: 1.5px;
+  margin: 0.4rem 0.6rem;
+  background: var(--tile);
+}
+
+.shortcuts {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.shortcuts h3 {
+  margin-top: 0.8rem;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.shortcut {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 1.2rem;
+}
+
+.shortcut kbd {
+  justify-self: start;
+  align-self: start;
+  padding: 0.1rem 0.8rem;
+  border-radius: 0.8rem;
+  background: var(--tile);
+  font: inherit;
+  font-weight: 700;
+}
+
+.shortcut span {
+  color: var(--dim);
+}
+
+/* --- the tool switcher ---------------------------------------------------------------------------- */
+
+.switcher {
+  position: fixed;
+  z-index: 60;
+  left: 0.9rem;
+  top: 0.9rem;
+  display: grid;
+  gap: 0.6rem;
+  width: 33rem;
+  padding: 0.75rem;
+  border-radius: 2.55rem;
+  background: #0e1215;
+  box-shadow: 0 1.5rem 4.5rem rgba(0, 0, 0, 0.6);
+}
+
+.switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.9rem 1.65rem 0.9rem 1.05rem;
+  border-radius: 1.95rem;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.switcher-row:hover {
+  background: var(--tile);
+}
+
+.switcher-row .logo {
+  width: 6.3rem;
+  height: 6.3rem;
+}
+
+.switcher-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.2;
+}
+
+.switcher-text strong {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.switcher-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.badge {
+  padding: 0.35rem 1.05rem;
+  border-radius: 1.2rem;
+  background: var(--hi);
+  color: var(--on);
+  font-weight: 700;
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(12, 16, 20, 0.5);
+}
+
+/* --- windows over everything ------------------------------------------------------------------------ */
+
+.modal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: calc(2rem + var(--bar)) 2rem 2rem;
+  background: var(--shade);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: min(46rem, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 2.1rem;
+  border-radius: 2.7rem;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+.modal h2,
+.title {
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.title.is-huge {
+  font-size: 3.3rem;
+}
+
+.answers {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.answer {
+  display: grid;
+  gap: 0.1rem;
+  padding: 1rem 1.6rem;
+  border-radius: 1.6rem;
+  background: var(--tile);
+  text-align: left;
+}
+
+.answer:hover:enabled {
+  background: var(--tile-up);
+}
+
+.answer strong {
+  font-size: 1.45rem;
+}
+
+.answer span {
+  color: var(--dim);
+}
+
+.answer.is-main {
+  background: var(--hi);
+  color: var(--on);
+}
+
+.answer.is-main span {
+  color: inherit;
+}
+
+.answer.is-main:hover:enabled {
+  background: var(--hi-up);
+}
+
+/* --- before there is anything ------------------------------------------------------------------------- */
+
+.empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2.4rem;
+  text-align: center;
+}
+
+.empty-sign .logo {
+  width: 13.5rem;
+  height: 13.5rem;
+}
+
+.empty .title {
+  font-size: 4rem;
+}
+
+.empty .note {
+  max-width: 52ch;
+  font-size: 1.5rem;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.is-dropping::after {
+  content: 'Drop to open';
+  position: fixed;
+  inset: 1.2rem;
+  z-index: 80;
+  display: grid;
+  place-content: center;
+  border: 3px dashed var(--hi);
+  border-radius: 2.4rem;
+  background: rgba(12, 16, 20, 0.78);
+  color: var(--hi);
+  font-size: 3rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
+.body .part {
+  gap: 1rem;
+}
+
+/* --- a list of layers ---------------------------------------------------------------------------
+   The Diorama's stack and the layers of a page: js/diorama/ui/shapes-panel.js, js/ui/layers-panel.js. */
+
+.layers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.layer-row {
+  --mark: transparent;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 6rem;
+  padding: 0.3rem 1rem 0.3rem 0.45rem;
+  border-radius: 1.2rem;
+  background: var(--tile);
+  cursor: pointer;
+}
+
+.layer-row:hover {
+  background: var(--tile-up);
+}
+
+.layer-row.is-selected {
+  background: var(--hi);
+  color: var(--on);
+}
+
+/* One of several: chosen, but not the one whose points are on the map. */
+.layer-row.is-selected:not(.is-primary, .group-row) {
+  background: color-mix(in oklab, var(--hi) 72%, var(--tile));
+}
+
+.layer-row.is-background,
+.group-row {
+  cursor: default;
+}
+
+.group-row {
+  min-height: 3.9rem;
+  background: var(--well);
+}
+
+.layer-row.in-group {
+  margin-left: 1.2rem;
+}
+
+.has-group-colour::before {
+  content: '';
+  position: absolute;
+  inset: 0.9rem auto 0.9rem 0;
+  width: 0.45rem;
+  border-radius: 0.25rem;
+  background: var(--group-colour);
+}
+
+.layer-row.is-hidden .layer-thumb,
+.layer-row.is-hidden .layer-main {
+  opacity: 0.45;
+}
+
+.layer-row.is-dragging {
+  opacity: 0.5;
+}
+
+.layer-row.drop-above {
+  box-shadow: 0 -0.35rem 0 -0.05rem var(--hi);
+}
+
+.layer-row.drop-below {
+  box-shadow: 0 0.35rem 0 -0.05rem var(--hi);
+}
+
+.layer-thumb {
+  flex: none;
+  width: 8.8rem;
+  height: 4.8rem;
+}
+
+.layer-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.layer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.layer-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.is-selected .layer-meta {
+  color: inherit;
+}
+
+.layer-height {
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.layer-lock {
+  color: var(--dim);
+}
+
+/* What can be done to a row shows when the pointer is on it, over its picture. */
+.row-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 0.9rem;
+  color: inherit;
+}
+
+.row-button:hover,
+.layer-row:not(.group-row, .is-background) > .row-button {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.layer-row:not(.group-row, .is-background) > .row-button {
+  position: absolute;
+  left: 0.6rem;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.layer-row:not(.group-row, .is-background) > .layer-fit {
+  left: 3.6rem;
+}
+
+.layer-row:not(:hover, :focus-within) > .row-button:not(.group-twisty) {
+  opacity: 0;
+}
+
+.layer-row.is-hidden > .layer-eye,
+.layer-row.is-isolated > .group-isolate {
+  opacity: 1 !important;
+}
+
+.is-background > .row-button {
+  position: absolute;
+  background: var(--bg);
+  right: 0.75rem;
+}
+
+.is-background > #background-fit {
+  right: 3.75rem;
+}
+
+.is-background > .layer-eye {
+  right: auto;
+  left: 0.6rem;
+}
+
+.group-row > .layer-eye {
+  order: 5;
+}
+
+.group-row > .group-isolate {
+  order: 6;
+}
+
+.group-row > .group-ungroup {
+  order: 7;
+}
+
+.group-row .layer-meta {
+  display: none;
+}
+
+.row-button .drawn {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+.group-chip,
+.group-colour {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+}
+
+.group-chip.is-none,
+.group-colour.is-none {
+  border: 2px solid var(--dim);
+}
+
+.group-colour-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 1rem;
+}
+
+.group-colour {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.group-colour.is-on {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.inline-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--well);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* --- what a thing says when pointed at ----------------------------------------------------------- */
+
+.tooltip {
+  position: fixed;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: 34rem;
+  padding: 0.6rem 1.1rem;
+  border: 1.5px solid var(--tile-up);
+  border-radius: 1.1rem;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  box-shadow: 0 0.6rem 1.8rem rgb(0 0 0 / 0.35);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tooltip.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 90ms ease-out;
+}
+
+.tooltip kbd {
+  flex: none;
+  padding: 0.1rem 0.6rem;
+  border-radius: 0.6rem;
+  background: var(--tile-up);
+  font: inherit;
+  font-size: 1.2rem;
+}
+
+/* --- the right-click menu ----------------------------------------------------------------------- */
+
+.press-veil {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+}
+
+.press-menu {
+  border: 1.5px solid var(--tile-up);
+  position: absolute;
+  min-width: 20rem;
+  max-height: calc(100vh - 1.2rem);
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  cursor: default;
+}
+
+.press-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.7rem;
+  padding: 0 1rem 0 0.4rem;
+  border-radius: 0.6rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.press-item .key {
+  padding-left: 2.4rem;
+}
+
+.press-item.is-pointed {
+  background: var(--tile-up);
+}
+
+.press-item[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+.press-tick {
+  width: 1.4rem;
+  text-align: center;
+}

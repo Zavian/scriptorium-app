@@ -39,7 +39,7 @@
  */
 
 import { el, render } from './dom.js';
-import { icon, iconLabel } from './icons.js';
+import { roundButton, smallButton } from './parts.js';
 import {
   parseColour,
   formatColour,
@@ -98,7 +98,7 @@ export function createColourField({
         // The pointerdown that preceded this click already closed the picker
         // this button owns. Swallow the click so it does not reopen it.
         if (consumeToggleSuppression(swatch)) return;
-        openPicker({ anchor: swatch, value: current, allowAlpha, onChange: report, onClose });
+        openPicker({ anchor: swatch, value: current, allowAlpha, title, onChange: report, onClose });
         onOpen();
       },
     },
@@ -139,9 +139,9 @@ export function createColourField({
  * Opening while another field owns the picker closes that one properly first,
  * so the previous caller's `onClose` still runs.
  */
-export function openPicker({ anchor, value, allowAlpha = true, onChange, onClose = () => {} }) {
+export function openPicker({ anchor, value, title = 'Colour', allowAlpha = true, onChange, onClose = () => {} }) {
   if (!popover) popover = buildPopover();
-  popover.open({ anchor, value, allowAlpha, onChange, onClose });
+  popover.open({ anchor, value, title, allowAlpha, onChange, onClose });
 }
 
 /** Dismisses the picker from anywhere. The owner's `onClose` still fires. */
@@ -190,95 +190,35 @@ function buildPopover() {
     el('div', { class: 'cp-strip-thumb' }),
   );
 
-  const hexInput = el('input', { type: 'text', class: 'cp-hex', spellcheck: false, autocomplete: 'off' });
-  const rInput = channelInput('R');
-  const gInput = channelInput('G');
-  const bInput = channelInput('B');
-  const aInput = el('input', { type: 'number', class: 'cp-channel', min: 0, max: 100, step: 1 });
+  const hexInput = el('input', { type: 'text', class: 'box cp-hex', 'aria-label': 'Colour, as a hex number', spellcheck: false, autocomplete: 'off' });
+  const aInput = el('input', { type: 'text', inputmode: 'numeric', class: 'box cp-channel', title: 'How solid it is', 'aria-label': 'How solid, in percent' });
 
-  // The glyph here was ⛏, a pickaxe, chosen because the button says "Pick". The
-  // icon font has an actual eyedropper, which is what the control does.
-  const eyedropper = el(
-    'button',
-    {
-      type: 'button',
-      class: 'button cp-eyedropper',
-      disabled: !hasEyeDropper,
-      title: hasEyeDropper
-        ? 'Pick a colour from anywhere on screen'
-        : 'Screen colour picking needs the EyeDropper API, which today only Chrome and Edge have. ' +
-          'Everything else in this picker works here.',
-      on: { click: () => pickFromScreen() },
-    },
-    ...iconLabel('eyedropper', 'Pick'),
-  );
+  const eyedropper = smallButton({ icon: 'dropper', label: 'Pick from the screen', class: 'small-button cp-eyedropper', disabled: !hasEyeDropper, title: hasEyeDropper ? 'Pick a colour from anywhere on screen' : 'Picking from the screen needs Chrome or Edge', onClick: () => pickFromScreen() });
 
   const recentRow = el('div', { class: 'cp-swatch-row' });
   const savedRow = el('div', { class: 'cp-swatch-row' });
 
-  const saveButton = el('button', {
-    type: 'button',
-    class: 'icon-button',
-    text: '+',
-    title: 'Keep this colour as a swatch',
-    on: {
-      click: async () => {
-        await saveSwatch(currentColour());
-        renderSwatches();
-      },
-    },
-  });
+  const saveButton = roundButton({ line: 'plus', label: 'Keep this colour', onClick: async () => {
+    await saveSwatch(currentColour());
+    renderSwatches();
+  } });
+  saveButton.classList.add('cp-keep');
+  const heading = el('h2');
 
-  /**
-   * A visible way out.
-   *
-   * The font panel and the export dialog both carry one, and this popover did
-   * not -- so when dismissal misbehaved there was nothing on screen telling the
-   * user what to press, and "it will not close" is the only conclusion left.
-   * The keyboard and click routes are the real mechanism; this is the sign
-   * saying they exist.
-   */
-  const doneButton = el(
-    'button',
-    {
-      type: 'button',
-      class: 'icon-button cp-done',
-      title: 'Close (Esc). The colour you picked is already applied.',
-      on: { click: () => close() },
-    },
-    icon('close'),
-  );
-
-  const root = el(
-    'div',
-    { class: 'colour-popover', hidden: true },
-    el('div', { class: 'cp-head' }, el('span', { class: 'hint', text: 'Colour' }), doneButton),
-    field,
-    el('div', { class: 'cp-strips' }, hueStrip, alphaStrip),
-    el(
-      'div',
-      { class: 'cp-entry' },
-      el('label', { class: 'cp-entry-item' }, el('span', { text: 'HEX' }), hexInput),
-      el('label', { class: 'cp-entry-item' }, el('span', { text: 'R' }), rInput),
-      el('label', { class: 'cp-entry-item' }, el('span', { text: 'G' }), gInput),
-      el('label', { class: 'cp-entry-item' }, el('span', { text: 'B' }), bInput),
-      el('label', { class: 'cp-entry-item cp-alpha-entry' }, el('span', { text: 'A%' }), aInput),
-    ),
-    el('div', { class: 'cp-row' }, eyedropper, el('span', { class: 'hint', text: 'Recent' })),
-    recentRow,
-    el('div', { class: 'cp-row' }, el('span', { class: 'hint', text: 'Swatches' }), saveButton),
-    savedRow,
-  );
+  const root = el('aside', { class: 'floating beside colour-popover', hidden: true },
+    el('div', { class: 'head' }, el('div', { class: 'head-text' }, heading), roundButton({ line: 'close', label: 'Close', title: 'Close (Esc). The colour is already used.', onClick: () => close() })),
+    el('div', { class: 'body' },
+      field,
+      el('div', { class: 'cp-strips' }, hueStrip, alphaStrip),
+      el('div', { class: 'row cp-entry' }, hexInput, aInput, eyedropper),
+      el('span', { class: 'name', text: 'Used just now' }), recentRow,
+      el('span', { class: 'name', text: 'Kept' }), savedRow));
   document.body.append(root);
 
   loadPrefs().then(renderSwatches);
   onPrefsChange(() => {
     if (isOpen) renderSwatches();
   });
-
-  function channelInput(name) {
-    return el('input', { type: 'number', class: 'cp-channel', min: 0, max: 255, step: 1, title: name });
-  }
 
   function currentColour() {
     return formatColour({ ...hsvToRgb(hsv), a: allowAlpha ? alpha : 1 });
@@ -302,10 +242,7 @@ function buildPopover() {
     alphaStrip.querySelector('.cp-strip-thumb').style.left = `${alpha * 100}%`;
 
     if (!skipHex) hexInput.value = currentColour().toUpperCase();
-    rInput.value = rgb.r;
-    gInput.value = rgb.g;
-    bInput.value = rgb.b;
-    aInput.value = Math.round(alpha * 100);
+    aInput.value = `${Math.round(alpha * 100)}%`;
     root.classList.toggle('no-alpha', !allowAlpha);
   }
 
@@ -386,7 +323,7 @@ function buildPopover() {
     close();
   }
 
-  for (const input of [hexInput, rInput, gInput, bInput, aInput]) {
+  for (const input of [hexInput, aInput]) {
     input.addEventListener('keydown', commitOnEnter);
   }
 
@@ -407,19 +344,8 @@ function buildPopover() {
     emit(false);
   });
 
-  for (const [input, key] of [
-    [rInput, 'r'],
-    [gInput, 'g'],
-    [bInput, 'b'],
-  ]) {
-    input.addEventListener('change', () => {
-      const rgb = { ...hsvToRgb(hsv), [key]: Number(input.value) };
-      hsv = rgbToHsv(rgb);
-      emit(false);
-    });
-  }
   aInput.addEventListener('change', () => {
-    alpha = Math.min(1, Math.max(0, Number(aInput.value) / 100));
+    alpha = Math.min(1, Math.max(0, (parseFloat(aInput.value) || 0) / 100));
     emit(false);
   });
 
@@ -445,7 +371,8 @@ function buildPopover() {
       {
         type: 'button',
         class: 'cp-swatch',
-        title: removable ? `${colour} — alt-click to remove` : colour,
+        dataset: { colour },
+        title: removable ? `${colour}. Alt-click to remove it` : colour,
         on: {
           click: (event) => {
             // Alt-click removes the swatch. That is housekeeping, not a choice
@@ -477,30 +404,17 @@ function buildPopover() {
     render(
       recentRow,
       recentColours.length === 0
-        ? el('span', { class: 'hint', text: 'None yet.' })
+        ? el('span', { class: 'note', text: 'None yet' })
         : recentColours.map((colour) => swatchButton(colour)),
     );
     render(
       savedRow,
-      savedSwatches.length === 0
-        ? el('span', { class: 'hint', text: 'Press + to keep one.' })
-        : savedSwatches.map((colour) => swatchButton(colour, { removable: true })),
+      savedSwatches.map((colour) => swatchButton(colour, { removable: true })),
+      saveButton,
     );
   }
 
   // --- opening and closing -------------------------------------------------
-
-  function place(anchor) {
-    const box = anchor.getBoundingClientRect();
-    const width = root.offsetWidth || 260;
-    const height = root.offsetHeight || 360;
-    const left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
-    // Below the field, unless that would run off the bottom -- then above it.
-    const below = box.bottom + 6;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - height - 6) : below;
-    root.style.left = `${left}px`;
-    root.style.top = `${top}px`;
-  }
 
   /**
    * Everything outside the popover dismisses it. Two cases need naming:
@@ -569,7 +483,7 @@ function buildPopover() {
       isOpen = true;
       paint();
       renderSwatches();
-      place(options.anchor);
+      heading.textContent = options.title;
       hexInput.focus({ preventScroll: true });
       hexInput.select();
 

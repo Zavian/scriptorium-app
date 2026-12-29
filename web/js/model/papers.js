@@ -259,6 +259,8 @@ async function insert({ store, scene, texture, role, label, onTop, frameFor = nu
   if (!asset) return { ok: false, reason: `“${texture.label}” could not be loaded from ${texture.url}.` };
 
   const { handout } = scene;
+  // Part of a larger change (claude.js), which then says itself when it is done.
+  const alone = !store.inTransaction;
   store.begin(label);
   try {
     const block = store.addBlock(handout.id, {
@@ -279,7 +281,7 @@ async function insert({ store, scene, texture, role, label, onTop, frameFor = nu
     if (onTop) putOnTop({ store, handout, blockId: block.id });
     return { ok: true, blockId: block.id };
   } finally {
-    store.commit();
+    if (alone) store.commit();
   }
 }
 

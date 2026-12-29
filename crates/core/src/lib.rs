@@ -7,7 +7,9 @@
 mod exports;
 mod fonts;
 mod names;
+mod net;
 mod root;
+mod tts;
 mod upload;
 
 use rust_embed::RustEmbed;
@@ -87,7 +89,7 @@ impl App {
     /// `data` holds settings, `exports` is where files go unless another folder is chosen.
     /// `reference` adds the folder of test pictures to /reference/, for the test suites.
     pub fn new(data: &Path, exports: PathBuf, key_file: PathBuf, own: Vec<PathBuf>, reference: Option<PathBuf>) -> App {
-        App { root: root::ExportRoot::load(exports, data.join("diorama-export-root.json"), own), fonts: fonts::Fonts::new(data.join("font-overrides.json")), key_file, reference }
+        App { root: root::ExportRoot::load(exports, data.join("diorama-export-root.json"), own), fonts: fonts::Fonts::new(data), key_file, reference }
     }
 
     /// Reads the fonts ahead of the first page that needs them.
@@ -116,11 +118,14 @@ impl App {
                 Reply { status: 200, headers: vec![("Content-Type", "application/json; charset=utf-8".into()), ("Cache-Control", "no-store".into())], body: library.json.clone() }
             }
             "/api/fonts/override" if post => self.fonts.set_override(&body()),
+            "/api/fonts/more" => self.fonts.more(),
+            "/api/fonts/add" if post => self.fonts.add(&body()),
             "/api/diorama/export" if request.method == "GET" => Reply::json(200, &self.root.describe()),
             "/api/diorama/export" => write(&exports::LAYER),
             "/api/diorama/project" => write(&exports::PROJECT),
             "/api/diorama/stack" => write(&exports::STACK),
             "/api/diorama/model" => write(&exports::MODEL),
+            "/api/tts/send" if post => tts::send(&self.root.current(), &param("project").unwrap_or_default(), &param("name").unwrap_or_default()),
             "/api/diorama/export-root" if post => {
                 let body = body();
                 let done = match &body["root"] {
@@ -138,11 +143,16 @@ impl App {
                 Err(why) => Reply::error(400, &why),
             },
             "/api/diorama/zaes-upload" if request.method == "GET" => Reply::json(200, &json!({ "ok": true, "configured": upload::key(&self.key_file).is_some() })),
+            "/api/zaes/key" if post => match body()["key"].as_str() {
+                Some(typed) => upload::keep_key(&self.key_file, typed),
+                None => Reply::error(400, "Give a key"),
+            },
+            "/api/tts/pages" if post => tts::send_pages(&self.root.current(), &body()),
             "/api/diorama/zaes-upload" if post => {
                 let some = |name| param(name).filter(|value| !value.is_empty());
                 upload::send(&self.key_file, request.body, &param("name").unwrap_or_default(), some("folder").as_deref(), some("target").as_deref())
             }
-            "/api/fonts/override" | "/api/diorama/export-root" | "/api/diorama/open-folder" => Reply::error(405, "Use POST"),
+            "/api/fonts/override" | "/api/fonts/add" | "/api/tts/send" | "/api/tts/pages" | "/api/zaes/key" | "/api/diorama/export-root" | "/api/diorama/open-folder" => Reply::error(405, "Use POST"),
             _ => {
                 if let Some(id) = path.strip_prefix("/api/fonts/file/") {
                     self.fonts.file(&decode(id))

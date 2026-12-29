@@ -33,9 +33,11 @@ const DEFAULTS = {
   /** Colour strings, most recent first. Written when a colour is committed. */
   recentColours: [],
   /** Colour strings the user deliberately kept. */
-  savedSwatches: ['#2b2014', '#e8d9b5', '#c9a227', '#7a1f1f', '#1b1713', '#f5f0e1'],
+  savedSwatches: ['#38260f', '#7a1d14', '#1d2f4d', '#111111', '#e8d9b5', '#c79a3a'],
   /** The string drawn in each font row in the font panel. */
-  fontSample: 'Handgloves',
+  fontSample: 'The gate was open',
+  /** In tenths of a rem, so it grows with the interface. */
+  fontPreviewSize: 34,
 };
 
 let cache = { ...DEFAULTS };

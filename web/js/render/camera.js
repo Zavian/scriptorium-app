@@ -16,11 +16,15 @@
  * this is the only file it can be in.
  */
 
+import { animate, isStill } from '../ui/motion.js';
+
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 16;
 
 export function createCamera({ onChange = () => {} } = {}) {
   const state = { x: 0, y: 0, zoom: 1 };
+  /** Stops the glide that is under way. */
+  let stop = () => {};
 
   function clampZoom(zoom) {
     return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
@@ -50,8 +54,31 @@ export function createCamera({ onChange = () => {} } = {}) {
       return distance / state.zoom;
     },
 
+    /**
+     * Goes to where `change` puts the view, instead of jumping there: `() => camera.fitBounds(...)`.
+     * Every point of the map crosses the screen in a straight line. Any other move stops it.
+     */
+    glide(change) {
+      stop();
+      const from = { ...state };
+      change();
+      const to = { ...state };
+      const step = (t) => {
+        if (t === 1) Object.assign(state, to);
+        else {
+          state.zoom = from.zoom * (to.zoom / from.zoom) ** t;
+          const share = Math.abs(to.zoom - from.zoom) > 1e-9 ? (state.zoom - from.zoom) / (to.zoom - from.zoom) : t;
+          for (const axis of ['x', 'y']) state[axis] = (from[axis] * from.zoom + (to[axis] * to.zoom - from[axis] * from.zoom) * share) / state.zoom;
+        }
+        onChange();
+      };
+      if (!isStill()) step(0);
+      stop = animate(320, step);
+    },
+
     /** Pans by a screen-space delta, so dragging tracks the pointer exactly. */
     panByScreen(dx, dy) {
+      stop();
       state.x -= dx / state.zoom;
       state.y -= dy / state.zoom;
       onChange();
@@ -63,6 +90,7 @@ export function createCamera({ onChange = () => {} } = {}) {
      * feels broken on a large canvas.
      */
     zoomAtScreen(screenX, screenY, factor) {
+      stop();
       const before = camera.screenToWorld(screenX, screenY);
       state.zoom = clampZoom(state.zoom * factor);
       const after = camera.screenToWorld(screenX, screenY);
@@ -76,9 +104,10 @@ export function createCamera({ onChange = () => {} } = {}) {
     },
 
     /** Centres a world rectangle in the viewport at a zoom that fits it. */
-    fitBounds(bounds, viewport, { padding = 48, maxZoom = 2 } = {}) {
+    fitBounds(bounds, viewport, { padding = 48, side = padding, maxZoom = 2 } = {}) {
       if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
-      const usableWidth = Math.max(1, viewport.width - padding * 2);
+      stop();
+      const usableWidth = Math.max(1, viewport.width - side * 2);
       const usableHeight = Math.max(1, viewport.height - padding * 2);
       const zoom = clampZoom(
         Math.min(usableWidth / bounds.width, usableHeight / bounds.height, maxZoom),
@@ -91,6 +120,7 @@ export function createCamera({ onChange = () => {} } = {}) {
 
     /** Keeps the zoom, centres the view on a world rectangle. */
     centreOn(bounds, viewport) {
+      stop();
       state.x = bounds.x + bounds.width / 2 - viewport.width / 2 / state.zoom;
       state.y = bounds.y + bounds.height / 2 - viewport.height / 2 / state.zoom;
       onChange();
@@ -121,6 +151,7 @@ export function createCamera({ onChange = () => {} } = {}) {
      */
     restore(saved) {
       if (!saved || !Number.isFinite(saved.zoom)) return false;
+      stop();
       state.x = Number.isFinite(saved.x) ? saved.x : 0;
       state.y = Number.isFinite(saved.y) ? saved.y : 0;
       state.zoom = clampZoom(saved.zoom);

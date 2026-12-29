@@ -1,0 +1,46 @@
+/* preview.css -- looking round the stack or the finished model (js/diorama/ui/preview-3d.js). */
+
+.preview3d {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--page);
+}
+
+.preview3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -2px;
+}
+
+.preview3d-canvas:active {
+  cursor: grabbing;
+}
+
+.preview3d-panel {
+  display: flex;
+  flex-direction: column;
+  right: var(--gap);
+  bottom: var(--gap);
+  width: 33rem;
+  max-height: calc(100vh - var(--gap) * 2 - var(--bar));
+  border-radius: 2.7rem;
+}
+
+.preview3d-panel .head {
+  align-items: start;
+  padding: 2.1rem 2.1rem 0;
+}
+
+.preview3d-panel .title {
+  font-size: 3.3rem;
+}
+
+.preview3d-panel .body {
+  gap: 1.35rem;
+  padding: 1.35rem 2.1rem 2.1rem;
+}

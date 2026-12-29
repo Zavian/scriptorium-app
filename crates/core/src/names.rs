@@ -26,6 +26,11 @@ pub fn safe_file(raw: &str, extension: &str) -> bool {
     safe_segment(raw) && raw.len() > extension.len() && raw.to_ascii_lowercase().ends_with(extension)
 }
 
+/// A file's name without its own extension.
+pub fn stem<'a>(name: &'a str, extension: &str) -> &'a str {
+    &name[..name.len().saturating_sub(extension.len())]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -44,6 +44,9 @@ export const STYLE_DEFAULTS = {
   lineHeight: 1.45, // multiple of size
   letterSpacing: 0, // px, may be negative
   paragraphGap: 0.55, // multiple of size, between flowed blocks of one role
+  /** The character whose writing this is, and whether it differs from theirs on purpose (handouts/characters.js). */
+  writer: null,
+  writerOwn: false,
   // Image
   fit: 'contain', // contain | cover | fill
   // Both

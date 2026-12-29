@@ -200,7 +200,7 @@ function traceInPixels({ width, height, data }, seed, options = {}) {
   let pixels = countMask(mask);
 
   if (pixels < minPixels && !invert) {
-    return { error: `only ${pixels} pixels matched — raise the tolerance, or click somewhere flatter` };
+    return { error: `only ${pixels} pixels matched. Raise the tolerance, or click somewhere flatter` };
   }
 
   if (invert) {
@@ -208,7 +208,7 @@ function traceInPixels({ width, height, data }, seed, options = {}) {
     mask = largestComponent(mask, width, height);
     pixels = countMask(mask);
     if (pixels < minPixels) {
-      return { error: 'inverting left nothing large enough — lower the tolerance' };
+      return { error: 'inverting left nothing large enough. Lower the tolerance' };
     }
   }
 

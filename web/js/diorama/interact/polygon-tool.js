@@ -202,9 +202,6 @@ export function createPolygonTool({
    *      same three pixels that separate a click from a drag everywhere else in this
    *      file, so a hand that moves slightly during a click still seeds, and a
    *      deliberate stroke always lassos.
-   *   3. There is no lasso glyph in the vendored icon subset, and adding one means
-   *      re-cutting the font (see `ui/icons.js`). Not a reason on its own, but it
-   *      stops being a cost when the design did not want a second button anyway.
    */
   let lasso = null;
 
@@ -392,19 +389,6 @@ export function createPolygonTool({
    * starts is the thing they just pressed, and the line over the canvas is the
    * closest text to it.
    */
-  const MODE_HINTS = {
-    draw:
-      'Click to place vertices; click the first one or press Enter to close. ' +
-      'Edge snap is in Properties, top right. Ctrl suppresses it; Middle-drag or Space+drag pans.',
-    // BOTH GESTURES ARE NAMED, AND THE LASSO IS NAMED FIRST. Stage 3's click is still
-    // the fastest way to take the sea, but it is the one that fails on architecture,
-    // and a user who only reads the first clause should end up with the gesture that
-    // works on more of the map.
-    detect:
-      'Drag a rough blob round a thing and the boundary is found for you; or click a flat region to fill it. ' +
-      'Lasso slack and the rest are in Properties, top right. Escape leaves detect mode.',
-    edit: '',
-  };
 
   function setMode(next) {
     if (mode === next) return;
@@ -417,7 +401,7 @@ export function createPolygonTool({
     lasso = null;
     marquee = null;
     clearGhost();
-    onStatus(MODE_HINTS[mode] ?? '');
+    onStatus('');
     canvas.style.cursor = cursorFor(null);
     requestRender();
   }
@@ -442,15 +426,15 @@ export function createPolygonTool({
     draft.push(point);
     onStatus(
       draft.length < MIN_VERTICES
-        ? `${draft.length} vertex${draft.length === 1 ? '' : 'es'} — at least ${MIN_VERTICES} to close.`
-        : `${draft.length} vertices. Click the first one, or press Enter, to close. Middle-drag or Space+drag pans.`,
+        ? `${draft.length} point${draft.length === 1 ? '' : 's'}, ${MIN_VERTICES} is the least`
+        : `${draft.length} points. Click the first one, or press Enter, to close it`,
     );
     requestRender();
   }
 
   function closeDraft() {
     if (draft.length < MIN_VERTICES) {
-      onStatus(`A shape needs at least ${MIN_VERTICES} vertices.`);
+      onStatus(`A shape needs at least ${MIN_VERTICES} points.`);
       return false;
     }
     if (holeFor) {
@@ -464,29 +448,26 @@ export function createPolygonTool({
       }
       draft = [];
       setMode('edit');
-      onStatus('Hole cut. It exports as hole-free pieces; the dashed line on the layer is where it will be split.');
+      onStatus('Hole cut. The red line is where the layer is split for TTS.');
       return true;
     }
     store.addShape(draft, { name: nextShapeName(store) });
     draft = [];
     setMode('edit');
-    onStatus(
-      'Shape closed. Drag a vertex to move it, click an edge to add one. ' +
-        'Hover a vertex and press Delete to remove it, or drag a box over several first.',
-    );
+    onStatus('Layer made. Drag a point to move it, click a line to add one.');
     return true;
   }
 
   function cancelDraft() {
     if (mode === 'detect') {
       setMode('edit');
-      onStatus('Detect mode off.');
+      onStatus('');
       return true;
     }
     if (mode !== 'draw') return false;
     draft = [];
     setMode('edit');
-    onStatus('Drawing cancelled.');
+    onStatus('');
     return true;
   }
 
@@ -877,8 +858,8 @@ export function createPolygonTool({
     const count = store.selectedVertices.length;
     onStatus(
       shapeId
-        ? `${count} ${count === 1 ? 'vertex' : 'vertices'} selected. Delete removes them in one step; drag any of them to move them all.`
-        : 'Box select works on the selected layer — click a layer first, then drag a box over its anchors.',
+        ? `${count} ${count === 1 ? 'point' : 'points'} selected. Drag one to move them all, or press Delete.`
+        : 'Click a layer first, then drag a box over its points.',
     );
     requestRender();
   }
@@ -1142,7 +1123,6 @@ export function createPolygonTool({
     clearGhost();
     requestRender();
   });
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   // Middle-click on a page normally starts Chrome's auto-scroll, which hijacks the
   // pointer and leaves a pan half-done. It is cancelled by preventing the aux
   // click's default, which is the only place that can be done.
@@ -1177,6 +1157,8 @@ export function createPolygonTool({
         marquee: marquee?.moved ? { from: marquee.from, to: marquee.to } : null,
       };
     },
+    /** What is under the pointer: a point or side of the selected layer, or a layer. For the right-click menu. */
+    under: (event) => hitTest(worldPoint(event)),
     /** What the pointer is over, for the keyboard. See `hover` and decision 34. */
     get hoveredVertex() {
       return hover?.kind === 'vertex' ? { shapeId: hover.shapeId, index: hover.index } : null;
@@ -1199,7 +1181,7 @@ export function createPolygonTool({
       setMode('edit');
       setMode('draw');
       holeFor = shapeId;
-      onStatus('Drawing a HOLE in the selected layer: click round the courtyard or pit, then close it. Escape cancels.');
+      onStatus('Click round the courtyard or pit, then close it. Esc stops');
       requestRender();
     },
     get drawingHoleFor() {

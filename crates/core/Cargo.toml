@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+brotli-decompressor = "6"
 httpdate = "1"
 icu_collator = "2"
 icu_locale_core = "2"

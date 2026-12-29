@@ -143,7 +143,7 @@ function drawMissingImage(ctx, frame, message) {
   ctx.strokeRect(1, 1, frame.w - 2, frame.h - 2);
   ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(90, 70, 30, 0.85)';
-  ctx.font = '14px "Segoe UI", system-ui, sans-serif';
+  ctx.font = "600 14px 'Bricolage Grotesque', 'Segoe UI', sans-serif";
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(message, frame.w / 2, frame.h / 2);

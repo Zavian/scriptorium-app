@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Scriptorium">
+  <!-- One stack of cut paper for the three tools: Diorama's layers, a sheet for Handouts, Terrain's hills. -->
+  <path fill="#5d4a9e" d="m64 74 52 23-52 23-52-23z"/>
+  <path fill="#b7a4ff" d="m64 62 52 23-52 23-52-23z"/>
+  <path fill="#d9cdb0" d="m64 51 52 23-52 23-52-23z"/>
+  <path fill="#fff7e6" d="m64 47 52 23-52 23-52-23z"/>
+  <circle fill="#f0b53f" cx="87" cy="25" r="12"/>
+  <path fill="#6fa886" d="M27 70C43 70 42 14 56 14s14 56 32 56c-8 5-16 8.500-24 12-12-4-25-7-37-12z"/>
+  <path fill="#b9e05a" d="M54 77c12-2 13-35 24-35s11 26 23 28c-11 6-24 11-37 16-4-2-7-5-10-9z"/>
+</svg>

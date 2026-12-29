@@ -20,3 +20,6 @@ export function keepFullTextInTitle(element) {
   new MutationObserver(sync).observe(element, { childList: true, characterData: true, subtree: true });
   sync();
 }
+
+/** The name of an undo step, in the words the windows use. */
+export const inWords = (label) => label.replace(/\bhandout\b/g, 'page').replace(/\bshape(s?)\b/g, 'layer$1').replace(/\bcreate variant\b/g, 'same words, new look').replace(/\bvertex\b/g, 'point').replace(/\bvertices\b/g, 'points');

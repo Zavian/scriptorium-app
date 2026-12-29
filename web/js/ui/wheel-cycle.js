@@ -1,9 +1,7 @@
 /**
  * wheel-cycle.js -- the wheel steps a `<select>` one entry per notch.
  *
- * Lifted out of ui/inspector.js when Blend moved to the head of the layer list
- * (2026-10-08). The behaviour is unchanged; the reasoning is unchanged and is
- * worth keeping next to the code:
+ * Why it is written the way it is:
  *
  * OPT-IN, NEVER ON BY DEFAULT. A dropdown that changes value when you scroll
  * past it is a notorious way to edit something by accident. Blend is the one

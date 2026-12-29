@@ -1,33 +1,102 @@
-# Scriptorium, the app
+<p align="center"><img src="docs/images/banner.jpg" alt="Scriptorium: handouts, dioramas and 3D maps for your tabletop RPG table"></p>
 
-The desktop version of [Scriptorium](https://github.com/Zavian/scriptorium): tools for making tabletop RPG handouts, dioramas and terrain. One `.exe`, no server to start, no port.
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20and%2011-b7a4ff?style=flat-square&labelColor=15181d" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Rust%20%2B%20Tauri-b9e05a?style=flat-square" alt="Rust and Tauri">
+  <img src="https://img.shields.io/badge/works-offline-f0b53f?style=flat-square&labelColor=15181d" alt="Works offline">
+  <img src="https://img.shields.io/badge/made%20for-Tabletop%20Simulator-6fa886?style=flat-square&labelColor=15181d" alt="Made for Tabletop Simulator">
+</p>
 
-- `crates/core`: everything the old Node server did (fonts, saving, exporting, uploading), in Rust.
-- `src-tauri`: the window. It passes what the pages ask for to `core`.
-- `crates/serve`: the same `core` on a local port, only for running the old browser tests against it.
-- `web`: the screens. A copy of today's, until the new UI in `design/` replaces them.
+**Scriptorium** is a desktop app for game masters. It turns an idea, or a flat battlemap, into something you can put on the table, in three tools that work the same way. One `.exe`, nothing to install, and your work stays on your PC.
 
-## Build
+<table>
+  <tr>
+    <td width="33%" valign="top"><h3>⛰️ Terrain</h3>Raise a battlemap into one 3D map, with walls, roofs, stairs and hills.</td>
+    <td width="33%" valign="top"><h3>🧩 Diorama</h3>Cut a battlemap into layers that stack up into a diorama.</td>
+    <td width="33%" valign="top"><h3>📜 Handouts</h3>Make letters, notices and wanted posters on real-looking paper.</td>
+  </tr>
+</table>
+
+## Terrain
+
+<img src="docs/images/terrain.jpg" alt="A castle raised out of a flat battlemap, with battlements, roofs and stone walls">
+
+- **Draw round it, pull it up.** Outlines snap to the lines of the map, and an arrow sets how high they stand.
+- **Ramps, stairs, roofs and battlements** are one click on an outline.
+- **Brushes** for hills, cliffs and everything that is not straight, and an eraser that gives the outline back.
+- **Walls in rock, stone blocks or plain**, in the colours of your own map.
+- **Variables**: name a height once, use it all over the map, and change it in one place.
+
+## Diorama
+
+<img src="docs/images/diorama.jpg" alt="The same battlemap cut into seven layers">
+
+- **Detect** finds an area from a click or a rough loop, and its points snap to the ink.
+- **Heights, holes and terraces.** Layers can sit on each other, and one with a hole is exported in pieces that Tabletop Simulator can use.
+- **See it in 3D** before you export anything.
+
+<img src="docs/images/diorama-3d.jpg" alt="Those layers stacked up in 3D">
+
+## Handouts
+
+<img src="docs/images/handouts.jpg" alt="A burnt wanted poster and a folded letter with a cup ring on it">
+
+- **Try fonts on your own words**, with every font on your PC and, if you like, the free ones of [Fontsource](https://fontsource.org).
+- **Paper, folds, stains and burns**, and a brush that wears the ink away.
+- **Characters** remember how somebody writes, so their next letter looks like their last one.
+- **The same words in another look**, for a clean copy next to the handwritten one.
+
+## Straight to Tabletop Simulator
+
+**Send to TTS** puts a terrain, a 3D diorama or a handout on the table of the game that is open on your PC. Send it again and it is replaced where it lies. Minis stand upright on slopes, too.
+
+Only you see it until you upload it in the game (Modding, Cloud Manager). Handouts can go to an image host first, with your own key for upload.zaes.dev (the cog, "zaes.dev key"); the app keeps that key in its own data folder.
+
+## Let Claude help
+
+Claude can add and change pages in Handouts, look at them, save characters and export pictures, with the app open in front of you. Every change is one <kbd>Ctrl</kbd>+<kbd>Z</kbd>. Add it to Claude Code once, with the full path to the app:
 
 ```
-cargo build --release
+claude mcp add --scope user scriptorium -- "D:\path\to\scriptorium.exe" --mcp
 ```
 
-This needs Rust and Microsoft's C++ build tools. The app is then `target/release/scriptorium.exe`.
+It works on your PC only, and no website can use it.
 
-## Textures
+## Build it
 
-The big paper pictures are not in git. Make them once in a clone of the old repository with `node server/tools/make-textures.js`, then copy its `web/assets/papers/*.png` to the same folder here. The build stops if one is missing.
+You need Windows, [Rust](https://rustup.rs) and Microsoft's C++ build tools ("Desktop development with C++").
 
-## Where things are kept
+```
+git clone https://github.com/Zavian/scriptorium-app
+cd scriptorium-app
+cargo build --release -p scriptorium
+```
 
-- Exports: `Documents\Scriptorium\exports`, until another folder is chosen in the app.
-- Settings and unsaved work: the app's own data folder, `dev.scriptorium.app`.
-- Set `SCRIPTORIUM_HOME` to a folder to keep all of it there instead, for trying things out.
+The app is then `target/release/scriptorium.exe`. You can copy it anywhere. It uses WebView2, which is part of Windows 11 and comes with the updates of Windows 10.
 
-Work kept in the browser by the old version does not move over by itself. Save it to a file there and open that here.
+## Where your work is kept
 
-## Tests
+| | |
+|---|---|
+| Exports | `Documents\Scriptorium\exports`, until you choose another folder |
+| Settings, fonts you added, work in progress | the app's own data folder, `dev.scriptorium.app` |
+| Everything in one folder instead | set `SCRIPTORIUM_HOME` to that folder |
 
-- `cargo test -p scriptorium-core`
-- The old suites: run `scriptorium-serve <clone of the old repository> <port>`, and point them at it with `DIORAMA_URL`, `TERRAIN_URL`, `SELFTEST_URL`, `APP_ORIGIN` and `APP_URL`.
+Only uploading, and getting more fonts, need the internet.
+
+## How it is put together
+
+| | |
+|---|---|
+| `src-tauri` | the window, and the way in for Claude |
+| `crates/core` | fonts, saving, exporting, uploading and talking to the game, in Rust |
+| `web` | the screens: plain JavaScript modules, with no framework and no build step |
+| `crates/serve` | the same core on a local port, for the tests |
+| `tests` | the tests, which drive the real screens in Chrome |
+| `docs` | [where the project stands and why](docs/handover.md) |
+
+## Thanks to
+
+[Tauri](https://tauri.app), [Fontsource](https://fontsource.org), and [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, the letters of the app (SIL Open Font License).
+
+The castle on every picture here is a hand-drawn map by the author. Scriptorium is not made by or connected to Berserk Games, who make Tabletop Simulator.

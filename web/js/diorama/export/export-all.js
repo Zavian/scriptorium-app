@@ -77,7 +77,7 @@ const DOWNLOAD_GAP_MS = 280;
  * maintains.
  */
 export const downloadDestination = {
-  label: 'your browser’s downloads folder',
+  label: 'your downloads folder',
   gapMs: DOWNLOAD_GAP_MS,
   async write(name, blob) {
     downloadBlob(blob, name);

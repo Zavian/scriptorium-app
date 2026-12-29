@@ -2,8 +2,8 @@
  * shapes-panel.js -- the layer list: every polygon on the map, and everything you
  * do to one without touching the canvas.
  *
- * Same classes as `ui/layers-panel.js` (`.layer-row` and friends, in
- * css/editor.css), so the two workspaces look like one app rather than two. What
+ * Same classes as `handouts/layers-panel.js` (`.layer-row` and friends, in
+ * css/ui.css), so the two workspaces look like one app rather than two. What
  * it does not share is the code: a handout layer row carries hide/lock driven by
  * the handout store's per-sheet layer state, and a shape row carries a height, a
  * vertex count and a duplicate button. Reusing the tokens and the class names is
@@ -55,17 +55,17 @@
  */
 
 import { el, render } from '../../ui/dom.js';
-import { icon } from '../../ui/icons.js';
+import { lineIcon } from '../../ui/drawn.js';
 import { displayOrder } from '../../model/layer-groups.js';
 import { groupHeaderRow, setGroupColour } from '../../ui/group-row.js';
 import { nextLayerSelection } from '../../ui/layer-selection.js';
+import { thumbnail } from './thumbnail.js';
 
 /**
  * @param {Object} options
  * @param {HTMLElement} options.host
  * @param {Object} options.store
  * @param {(shapeId: string) => void} options.onZoomTo
- * @param {(shapeId: string) => void} [options.onDuplicate]
  * @param {() => void} [options.onReplaceSource] Opens the file picker for a
  *   replacement background image. Passed in because choosing a file, asking what to
  *   do about a dimension mismatch and reporting the result all belong to the
@@ -76,13 +76,25 @@ import { nextLayerSelection } from '../../ui/layer-selection.js';
 export function createShapesPanel({
   host,
   store,
+  getSource,
   onZoomTo,
-  onDuplicate = (id) => store.duplicateShape(id),
   onReplaceSource = null,
   onFitSource = null,
   isolatedGroupId = () => null,
   onIsolateGroup = () => {},
 }) {
+  /** Rows are rebuilt on every change, their pictures only when the layer itself changed. */
+  const thumbs = new Map();
+  function thumbOf(shape, bright) {
+    const source = getSource();
+    if (!source) return null;
+    const key = `${shape?.id ?? 'map'}${bright}`;
+    const kept = thumbs.get(key);
+    const same = kept && kept.image === source.image && kept.points === JSON.stringify([shape?.points, shape?.holes]);
+    if (!same) thumbs.set(key, { image: source.image, points: JSON.stringify([shape?.points, shape?.holes]), canvas: thumbnail(source, shape, bright) });
+    return thumbs.get(key).canvas;
+  }
+
   /** The rename box the panel is not allowed to rebuild under. */
   let renaming = null;
 
@@ -144,7 +156,7 @@ export function createShapesPanel({
     if (store.shapes.length === 0) {
       render(
         host,
-        el('p', { class: 'hint', text: 'No layers yet. Press P or “Draw shape” to cut the first one.' }),
+        el('p', { class: 'note', text: 'No layers yet. Draw one (2) or detect one (3).' }),
         background,
       );
       return;
@@ -166,10 +178,6 @@ export function createShapesPanel({
     }
     render(
       host,
-      el('p', {
-        class: 'hint',
-        text: summary(store.shapes),
-      }),
       rows,
       background,
     );
@@ -180,14 +188,6 @@ export function createShapesPanel({
     } else if (!store.selectedShapeId) {
       scrolledTo = null;
     }
-  }
-
-  /** "13 layers · 2 hidden · heights 1–5" — the numbers worth seeing at a glance. */
-  function summary(shapes) {
-    const hidden = shapes.filter((shape) => shape.hidden).length;
-    const heights = shapes.map((shape) => shape.height);
-    const range = Math.min(...heights) === Math.max(...heights) ? `height ${heights[0]}` : `heights ${Math.min(...heights)}–${Math.max(...heights)}`;
-    return [`${shapes.length} layer${shapes.length === 1 ? '' : 's'}`, hidden > 0 ? `${hidden} hidden` : null, range].filter(Boolean).join(' · ');
   }
 
   /**
@@ -210,60 +210,15 @@ export function createShapesPanel({
         class: ['layer-row', 'is-background', 'is-locked', source.hidden ? 'is-hidden' : ''].filter(Boolean).join(' '),
         dataset: { background: 'yes' },
       },
-      el(
-        'button',
-        {
-          type: 'button',
-          class: `icon-button layer-eye${source.hidden ? '' : ' is-on'}`,
-          id: 'background-hide',
-          title: source.hidden
-            ? 'The map image is hidden, so you can see the layer stack on its own. It is still the coordinate space, and it is still what gets exported from'
-            : 'Hide the map image while you look at the layers. The polygons and the export are unaffected',
-          on: { click: () => store.setSourceHidden(!source.hidden) },
-        },
-        icon(source.hidden ? 'hidden' : 'visible'),
-      ),
-      el(
-        'div',
-        { class: 'layer-main' },
-        el('span', { class: 'layer-name', text: source.name, title: `${source.name} — the locked background image every polygon is measured against` }),
-        // THE DIMENSIONS ALONE, and the word "background" is deliberately not here.
-        // It was, and the screenshot showed "background · 3600 …" -- the one piece of
-        // information on the row that a reader needs, truncated away by the word that
-        // the lock badge, the italics and the row's position at the bottom of the list
-        // were already saying three times over. The stage 2 lesson about looking at
-        // the picture rather than at the assertions, in a smaller place.
-        el('span', { class: 'layer-meta', text: `${source.width} × ${source.height} px` }),
-      ),
-      // A badge, not a button. See the header: nothing can unlock it, so nothing
-      // offers to.
-      el('span', { class: 'layer-lock', id: 'background-lock', title: 'Locked: it cannot be moved, reordered or deleted', 'aria-label': 'Locked' }, icon('locked')),
-      onReplaceSource
-        ? el(
-          'button',
-          {
-            type: 'button',
-            class: 'icon-button',
-            id: 'background-replace',
-            title: 'Replace the image and keep every layer — for when you re-export the map with changes',
-            on: { click: onReplaceSource },
-          },
-          icon('loadMap'),
-        )
-        : null,
-      onFitSource
-        ? el(
-          'button',
-          {
-            type: 'button',
-            class: 'icon-button',
-            id: 'background-fit',
-            title: 'Fit the whole map in the view',
-            on: { click: onFitSource },
-          },
-          icon('fit'),
-        )
-        : null,
+      thumbOf(null, false),
+      el('button', { type: 'button', class: `row-button layer-eye${source.hidden ? '' : ' is-on'}`, id: 'background-hide', title: source.hidden ? 'Show the map' : 'Hide the map while you look at the layers', 'aria-label': 'Show or hide the map', on: { click: () => store.setSourceHidden(!source.hidden) } }, lineIcon(source.hidden ? 'hidden' : 'eye')),
+      el('div', { class: 'layer-main' },
+        el('span', { class: 'layer-name', text: 'The map', title: source.name }),
+        el('span', { class: 'layer-meta', text: `${source.width} × ${source.height}` })),
+      onFitSource && el('button', { type: 'button', class: 'row-button', id: 'background-fit', title: 'See the whole map (Home)', 'aria-label': 'See the whole map', on: { click: onFitSource } }, lineIcon('fit')),
+      onReplaceSource && el('button', { type: 'button', class: 'row-button', id: 'background-replace', title: 'Change the picture and keep every layer', 'aria-label': 'Change the picture', on: { click: onReplaceSource } }, lineIcon('swap')),
+      // A badge, not a button: nothing can unlock it, so nothing offers to.
+      el('span', { class: 'layer-lock', id: 'background-lock', title: 'The map stays at the bottom', 'aria-label': 'Locked' }, lineIcon('lock')),
     );
   }
 
@@ -339,7 +294,7 @@ export function createShapesPanel({
     const name = el('span', {
       class: 'layer-name',
       text: shape.name,
-      title: `${shape.name} — double-click to rename`,
+      title: `${shape.name}. Double-click to rename`,
     });
     const node = el(
       'div',
@@ -357,82 +312,17 @@ export function createShapesPanel({
         dataset: { shapeId: shape.id },
         on: { click: (event) => clickRow(shape.id, event) },
       },
-      el(
-        'button',
-        {
-          type: 'button',
-          class: `icon-button layer-eye${shape.hidden ? '' : ' is-on'}`,
-          title: shape.hidden
-            ? 'Hidden on the canvas. Still exported — hiding is for drawing underneath, not for leaving a layer out'
-            : 'Hide on the canvas while you draw underneath. It is still exported',
-          on: {
-            click: (event) => {
-              event.stopPropagation();
-              store.updateShape(shape.id, { hidden: !shape.hidden }, shape.hidden ? 'show layer' : 'hide layer');
-            },
-          },
-        },
-        // An eye, matching the handout editor's layer rows exactly -- the same
-        // control should not be two different pictures in one app. Both were ● / ○
-        // before the icon font; both are this now.
-        icon(shape.hidden ? 'hidden' : 'visible'),
-      ),
-      el(
-        'div',
-        { class: 'layer-main' },
-        name,
-        el('span', { class: 'layer-meta', text: `height ${shape.height} · ${shape.points.length} vertices` }),
-      ),
-      // This row is where the tofu box was. It used to be U+2750 (Dingbats),
-      // itself a retreat from U+29C9, which rendered as an empty rectangle. Both
-      // were workarounds for the same thing -- an icon whose presence depends on
-      // the machine's installed fonts -- and the icon font removes the question
-      // rather than dodging it. See web/js/ui/icons.js.
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'icon-button',
-          title: 'Duplicate — the copy lands directly above this layer, in the same place',
-          on: {
-            click: (event) => {
-              event.stopPropagation();
-              onDuplicate(shape.id);
-            },
-          },
-        },
-        icon('duplicate'),
-      ),
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'icon-button',
-          title: 'Zoom to this layer',
-          on: {
-            click: (event) => {
-              event.stopPropagation();
-              onZoomTo(shape.id);
-            },
-          },
-        },
-        icon('zoomToLayer'),
-      ),
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'icon-button danger',
-          title: 'Delete this layer',
-          on: {
-            click: (event) => {
-              event.stopPropagation();
-              store.removeShape(shape.id);
-            },
-          },
-        },
-        icon('remove'),
-      ),
+      thumbOf(shape, selected),
+      el('button', { type: 'button', class: `row-button layer-eye${shape.hidden ? '' : ' is-on'}`, title: shape.hidden ? 'Hidden here, and still exported (H)' : 'Hide it while you draw underneath. It is still exported (H)', 'aria-label': shape.hidden ? 'Show' : 'Hide', on: { click: (event) => {
+        event.stopPropagation();
+        store.updateShape(shape.id, { hidden: !shape.hidden }, shape.hidden ? 'show layer' : 'hide layer');
+      } } }, lineIcon(shape.hidden ? 'hidden' : 'eye')),
+      el('div', { class: 'layer-main' }, name),
+      el('button', { type: 'button', class: 'row-button layer-fit', title: 'Zoom to it', 'aria-label': 'Zoom to it', on: { click: (event) => {
+        event.stopPropagation();
+        onZoomTo(shape.id);
+      } } }, lineIcon('fit')),
+      el('span', { class: 'layer-height', text: String(Number(shape.height.toFixed(2))), title: 'Its height in TTS' }),
     );
 
     // The drag handlers need the node, which does not exist until `el` returns, so

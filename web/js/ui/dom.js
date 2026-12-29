@@ -26,7 +26,7 @@ export function el(tag, props = {}, ...children) {
     else if (key === 'on') for (const [event, fn] of Object.entries(value)) node.addEventListener(event, fn);
     else setPropertyOrAttribute(node, key, value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child);
   }
@@ -67,7 +67,7 @@ export function clear(node) {
 /** Replaces a container's contents in one go. */
 export function render(container, ...children) {
   clear(container);
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     container.append(child);
   }

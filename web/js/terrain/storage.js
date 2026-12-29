@@ -85,12 +85,12 @@ function ours(url) {
   return url;
 }
 
-function readArea({ rings, height, slope, sides, tint, outer, inward, links, ...form }) {
+function readArea({ name, rings, height, slope, sides, tint, outer, inward, links, ...form }) {
   const isRing = (ring) => Array.isArray(ring) && ring.length >= 3 && ring.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const good = Array.isArray(rings) && rings.length > 0 && rings.every(isRing);
   const stepped = isRing(outer) && inward > 0 && Number.isFinite(inward);
   if (!good || !Number.isFinite(height) || !Number.isFinite(slope)) throw new Error('not an area');
-  return { kind: 'area', rings, height: Math.min(MAX_HEIGHT, Math.max(0, height)), slope: Math.max(0, slope), sides: KINDS.includes(sides) ? sides : 'rock', tint: isTint(tint) ? tint : null, outer: stepped ? outer : null, inward: stepped ? inward : 0, links: readLinks(links), ...readForm(form) };
+  return { kind: 'area', name: typeof name === 'string' ? name.slice(0, 60) : '', rings, height: Math.min(MAX_HEIGHT, Math.max(0, height)), slope: Math.max(0, slope), sides: KINDS.includes(sides) ? sides : 'rock', tint: isTint(tint) ? tint : null, outer: stepped ? outer : null, inward: stepped ? inward : 0, links: readLinks(links), ...readForm(form) };
 }
 
 function dataUrl(blob) {

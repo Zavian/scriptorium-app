@@ -5,7 +5,9 @@
 mod classify;
 mod face;
 mod families;
+mod more;
 mod sfnt;
+mod woff2;
 
 use crate::{now_iso, save_json, Reply};
 use classify::{CATEGORIES, category_index};
@@ -39,6 +41,9 @@ struct State {
 
 pub struct Fonts {
     overrides: PathBuf,
+    /// Where fonts from the internet are kept.
+    added: PathBuf,
+    online: Mutex<Option<Vec<Value>>>,
     state: Mutex<State>,
 }
 
@@ -66,11 +71,14 @@ fn why_skipped(ext: &str) -> String {
     }
 }
 
-fn scan() -> (Vec<FontFile>, Vec<Value>, Vec<(String, usize)>) {
+fn scan(added: &Path) -> (Vec<FontFile>, Vec<Value>, Vec<(String, usize)>) {
     let windows = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
     let mut folders = vec![("system", "System fonts", windows.join("Fonts"))];
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         folders.push(("user", "User fonts", Path::new(&local).join("Microsoft\\Windows\\Fonts")));
+    }
+    if added.is_dir() {
+        folders.push(("added", "Added in the app", added.to_path_buf()));
     }
     let (mut files, mut sources, mut skipped) = (Vec::new(), Vec::new(), Vec::<(String, usize)>::new());
     for (id, label, folder) in folders {
@@ -84,7 +92,8 @@ fn scan() -> (Vec<FontFile>, Vec<Value>, Vec<(String, usize)>) {
             }
             let path = entry.path();
             let ext = path.extension().map(|ext| format!(".{}", ext.to_string_lossy().to_lowercase())).unwrap_or_default();
-            if ![".ttf", ".otf", ".ttc", ".otc"].contains(&ext.as_str()) {
+            // Windows does not install web fonts, so those are only looked for among our own.
+            if ![".ttf", ".otf", ".ttc", ".otc"].contains(&ext.as_str()) && !(id == "added" && ext == ".woff2") {
                 let why = why_skipped(&ext);
                 match skipped.iter_mut().find(|(reason, _)| *reason == why) {
                     Some((_, count)) => *count += 1,
@@ -105,8 +114,8 @@ fn scan() -> (Vec<FontFile>, Vec<Value>, Vec<(String, usize)>) {
 }
 
 /// Reads every font file, a few at a time.
-fn read_all() -> Read {
-    let (files, sources, skipped) = scan();
+fn read_all(added: &Path) -> Read {
+    let (files, sources, skipped) = scan(added);
     let next = AtomicUsize::new(0);
     let done = Mutex::new(Vec::with_capacity(files.len()));
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
@@ -140,8 +149,18 @@ fn count_by<'a>(ids: impl Iterator<Item = &'a str>, start: &[&str]) -> Value {
 }
 
 impl Fonts {
-    pub fn new(overrides: PathBuf) -> Fonts {
-        Fonts { overrides, state: Mutex::default() }
+    pub fn new(data: &Path) -> Fonts {
+        Fonts { overrides: data.join("font-overrides.json"), added: data.join("fonts"), online: Mutex::default(), state: Mutex::default() }
+    }
+
+    /// Changes what was read without reading every font again.
+    fn changed(&self, change: impl FnOnce(&mut Read)) {
+        self.library(false);
+        let mut state = self.state.lock().unwrap();
+        state.library = None;
+        if let Some(read) = &mut state.read {
+            change(read);
+        }
     }
 
     pub fn library(&self, refresh: bool) -> Arc<Library> {
@@ -153,7 +172,7 @@ impl Fonts {
             return library.clone();
         }
         let started = Instant::now();
-        let read = state.read.get_or_insert_with(read_all);
+        let read = state.read.get_or_insert_with(|| read_all(&self.added));
         let library = Arc::new(self.build(read, started));
         state.library = Some(library.clone());
         library
@@ -256,7 +275,12 @@ impl Fonts {
         let state = self.state.lock().unwrap();
         let faces: HashMap<&str, &Face> = state.read.iter().flat_map(|read| &read.faces).map(|face| (face.id.as_str(), face)).collect();
         let Some(face) = faces.get(id) else { return Reply::text(404, format!("Unknown face id: {id}")) };
-        let (path, member, open_type) = (face.path.clone(), face.collection_index, face.ext.starts_with(".ot"));
+        let kind = match face.ext.as_str() {
+            ".woff2" => "font/woff2",
+            ".otf" | ".otc" => "font/otf",
+            _ => "font/ttf",
+        };
+        let (path, member) = (face.path.clone(), face.collection_index);
         drop(faces);
         drop(state);
         let bytes = match member {
@@ -264,7 +288,7 @@ impl Fonts {
             None => std::fs::read(&path).map_err(|error| error.to_string()),
         };
         match bytes {
-            Ok(body) => Reply { status: 200, headers: vec![("Content-Type", if open_type { "font/otf" } else { "font/ttf" }.into()), ("Cache-Control", "private, max-age=300".into())], body },
+            Ok(body) => Reply { status: 200, headers: vec![("Content-Type", kind.into()), ("Cache-Control", "private, max-age=300".into())], body },
             Err(why) => Reply::text(500, why),
         }
     }

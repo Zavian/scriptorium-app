@@ -21,8 +21,7 @@
  * transaction and commits it when the overlay closes.
  */
 
-import { layoutText } from '../render/text-layout.js';
-import { cssFamilyFor } from '../font-loader.js';
+import { familyFor, layoutText } from '../render/text-layout.js';
 
 /**
  * @param {Object} options
@@ -78,9 +77,7 @@ export function createTextEditor({ container, camera, store, getScenes, setInter
     // top of whatever the face already is (see font-loader.js).
     textarea.style.fontWeight = 'normal';
     textarea.style.fontStyle = 'normal';
-    textarea.style.fontFamily = style.fontFaceId
-      ? `"${cssFamilyFor(style.fontFaceId)}"`
-      : style.fallbackFamily;
+    textarea.style.fontFamily = familyFor(style);
     textarea.style.fontSize = `${style.size}px`;
     textarea.style.lineHeight = `${style.size * style.lineHeight}px`;
     textarea.style.letterSpacing = `${style.letterSpacing ?? 0}px`;

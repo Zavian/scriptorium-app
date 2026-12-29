@@ -156,7 +156,7 @@ export function createProjectFileSaver({ buildBundle, getSource, getProjectName,
    */
   async function saveNow({ force = false } = {}) {
     if (!canWrite()) {
-      report({ state: 'off', error: getDestination().available ? null : 'no local server' });
+      report({ state: 'off', error: getDestination().available ? null : 'the project folder cannot be reached' });
       return false;
     }
     if (running) {
@@ -193,7 +193,7 @@ export function createProjectFileSaver({ buildBundle, getSource, getProjectName,
       } else {
         // The reason is kept and shown. "Could not save" is a dead end; "the server
         // will not accept the name “my/map”" is a thing he can fix in one field.
-        report({ state: 'failed', error: written.error ?? 'the server refused it' });
+        report({ state: 'failed', error: written.error ?? 'the app refused it' });
       }
     } catch (error) {
       report({ state: 'failed', error: error.message });

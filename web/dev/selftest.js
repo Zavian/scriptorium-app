@@ -184,7 +184,7 @@ async function main() {
 
   app.renderNow();
   const paper = pixelAt(pointOn(layerByRole('body'), 0.98, 0.98));
-  check('page background painted', paper.toLowerCase() !== '#0d0e13', `sampled ${paper}`);
+  check('page background painted', paper.toLowerCase() !== '#16130f', `sampled ${paper}`);
 
   // --- 2. selection and moving --------------------------------------------
 
@@ -384,10 +384,10 @@ async function main() {
 
   app.store.clearSelection();
   const handout = scene().handout;
-  const topLeft = app.camera.worldToScreen(handout.position.x + 4, handout.position.y + 4);
+  const topLeft = app.camera.worldToScreen(handout.position.x + 12, handout.position.y + 12);
   const bottomRight = app.camera.worldToScreen(
-    handout.position.x + handout.size.width - 4,
-    handout.position.y + handout.size.height - 4,
+    handout.position.x + handout.size.width - 12,
+    handout.position.y + handout.size.height - 12,
   );
   await drag(topLeft, bottomRight);
   check('a marquee selects every layer it touches', app.store.selection.length >= 3, `${app.store.selection.length}`);
@@ -438,13 +438,12 @@ async function main() {
   app.renderNow(); // panels refresh with the frame, and rAF is unreliable here
   await wait(60);
   app.renderNow();
-  const alignSelect = [...doc.querySelectorAll('#panel-inspector select')].find((element) =>
-    [...element.options].some((option) => option.value === 'center'),
-  );
+  const alignOn = doc.querySelector('#text-align .is-on');
+  const at = ['left', 'center', 'right'].indexOf(layerByRole('title').style.align);
   check(
-    'the inspector shows the resolved alignment, not the first option',
-    alignSelect?.value === layerByRole('title').style.align,
-    `select ${alignSelect?.value} vs style ${layerByRole('title').style.align}`,
+    'the card shows how the text really lines up, not the first choice',
+    Boolean(alignOn) && [...doc.querySelectorAll('#text-align button')].indexOf(alignOn) === at,
+    `${alignOn?.textContent} vs ${layerByRole('title').style.align}`,
   );
 
   const layerRows = doc.querySelectorAll('#panel-layers .layer-row');
@@ -458,8 +457,8 @@ async function main() {
     layerRows[0]?.dataset.blockId === scene().resolved.layers.at(-1).id,
   );
   check(
-    'the inspector offers a way into the font panel',
-    Boolean(doc.querySelector('#panel-inspector .font-open-button')),
+    'the card offers a way to try on fonts',
+    Boolean(doc.querySelector('#text-font')),
   );
 
   // --- 12. the font panel --------------------------------------------------
@@ -473,19 +472,8 @@ async function main() {
   await wait(120);
   app.renderNow();
 
-  check('the font panel opens', app.fontPanel.isOpen === true);
-  check(
-    'opening it widens the layout to make room',
-    doc.getElementById('editor-layout').classList.contains('fonts-open'),
-  );
-  // Asserted against the rail's own source of truth rather than a hard-coded
-  // count: adding a class should not mean editing a number in a test file.
-  const railModule = await import('/js/ui/font-classes.js');
-  check(
-    'the class rail offers every class plus favourites and unclassified',
-    doc.querySelectorAll('.font-rail-item').length === railModule.CLASS_RAIL.length,
-    `${doc.querySelectorAll('.font-rail-item').length} rail items vs ${railModule.CLASS_RAIL.length} defined`,
-  );
+  check('trying on fonts starts', app.fontPanel.isOpen === true);
+  check('the list is on screen', doc.getElementById('panel-fonts').checkVisibility());
   check(
     'the list holds every installed family',
     app.fontPanel.rowCount > 100,
@@ -557,7 +545,7 @@ async function main() {
 
   // The whole browse is one transaction: Escape puts it back.
   doc.getElementById('panel-fonts').dispatchEvent(
-    new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
   );
   await wait(60);
   check(
@@ -565,7 +553,7 @@ async function main() {
     (layerByRole('title').style.fontFaceId ?? null) === (fontBefore ?? null),
     `back to ${layerByRole('title').style.fontFaceId} (was ${fontBefore})`,
   );
-  check('escape closes the panel', app.fontPanel.isOpen === false);
+  check('escape stops trying on', app.fontPanel.isOpen === false);
 
   // And committing keeps it, as one undo step.
   app.actions.browseFonts();
@@ -590,53 +578,36 @@ async function main() {
   );
   app.store.redo();
 
-  // --- 13. favourites, and the class override ------------------------------
+  // --- 13. favourites, and the fonts window --------------------------------
 
   /** Carried to the reload check at the end: a favourite must survive it. */
   let favouriteToSurvive = null;
 
-  const firstStar = doc.querySelector('#panel-fonts .font-star');
-  check('every family row carries a favourite star', Boolean(firstStar));
+  app.fontsWindow.open();
+  await wait(300);
+  const firstStar = doc.querySelector('.fonts-row .fonts-keep');
+  check('every row of the fonts window can be kept', Boolean(firstStar));
   if (firstStar) {
-    // Preferences must be read through the EDITOR's module instance
-    // (app.prefs), not by importing prefs.js here: this page and the iframe are
-    // separate module graphs, so an import here yields a second copy holding
-    // nothing but defaults. That mistake is what made this check fail while the
-    // feature worked.
-    const starredRow = firstStar.closest('.font-row-family');
-    const familyId = starredRow?.dataset.familyId;
-    const wasFavourite = app.prefs().favouriteFamilies.includes(familyId);
+    // Read through the EDITOR's own prefs: an import here would be a second copy.
+    const familyId = firstStar.closest('.fonts-row').dataset.font;
+    const before = app.prefs().favouriteFamilies.includes(familyId);
     firstStar.click();
     await wait(200);
-    check(
-      'starring a family records it',
-      app.prefs().favouriteFamilies.includes(familyId) === !wasFavourite,
-      `${familyId}: ${wasFavourite ? 'starred' : 'unstarred'} -> ` +
-        JSON.stringify(app.prefs().favouriteFamilies.slice(0, 4)),
-    );
-    check(
-      'the favourites rail counts it',
-      Number(doc.querySelector('#panel-fonts [data-class-id="favourites"] .font-rail-count')?.textContent) ===
-        app.prefs().favouriteFamilies.length,
-    );
-    // Leave it starred: the reload check at the end looks for it.
-    if (wasFavourite) {
-      firstStar.click();
-      await wait(150);
-      doc.querySelector('#panel-fonts .font-row-family .font-star')?.click();
-      await wait(150);
+    check('the star keeps it, or lets it go', app.prefs().favouriteFamilies.includes(familyId) === !before, familyId);
+    if (before) {
+      doc.querySelector(`.fonts-row[data-font="${familyId}"] .fonts-keep`).click();
+      await wait(200);
     }
-    favouriteToSurvive = app.prefs().favouriteFamilies[0] ?? null;
+    favouriteToSurvive = familyId;
+    check('the shelf of kept fonts counts them', Number(doc.querySelector('.shelf[data-shelf="favourites"]')?.textContent.match(/\d+/)?.[0]) === app.prefs().favouriteFamilies.length, doc.querySelector('.shelf[data-shelf="favourites"]')?.textContent);
   }
-
   check(
-    'the rail splits Script from Handwritten, as Photoshop does',
-    ['script', 'handwritten'].every((id) => doc.querySelector(`#panel-fonts [data-class-id="${id}"]`)),
+    'script and handwritten are two shelves',
+    ['script', 'handwritten'].every((id) => doc.querySelector(`.shelf[data-shelf="${id}"]`)),
   );
-  check(
-    'each row offers the class dropdown that writes the override',
-    Boolean(doc.querySelector('#panel-fonts .font-class-select')),
-  );
+  check('each row lets you say what kind it is', Boolean(doc.querySelector('.fonts-row .fonts-kind')));
+  doc.getElementById('fonts-close').click();
+  await wait(80);
 
   // --- 14. the colour picker -----------------------------------------------
 
@@ -664,7 +635,7 @@ async function main() {
     return Boolean(element) && win.getComputedStyle(element).display !== 'none';
   }
 
-  const colourField = [...doc.querySelectorAll('#panel-inspector .colour-field')][0];
+  const colourField = doc.getElementById('text-ink');
   check('the inspector uses the app colour field, not <input type=color>', Boolean(colourField));
   check(
     'there is no OS colour input left anywhere in the inspector',
@@ -697,7 +668,7 @@ async function main() {
     );
 
     // Alpha is the thing <input type=color> could not do at all.
-    const alphaBox = popover.querySelector('.cp-alpha-entry input');
+    const alphaBox = popover.querySelector('[aria-label="How solid, in percent"]');
     alphaBox.value = '50';
     alphaBox.dispatchEvent(new win.Event('change', { bubbles: true }));
     await wait(80);
@@ -707,7 +678,7 @@ async function main() {
       layerByRole('body').style.colour,
     );
 
-    popover.querySelector('.cp-row .icon-button').click();
+    popover.querySelector('.cp-keep').click();
     await wait(200);
     // app.prefs(), not an import here -- see the note on favourites above.
     check(
@@ -722,7 +693,7 @@ async function main() {
     // colour and left the popover up. A discrete choice has to close; a
     // continuous control must not. Both halves are checked.
 
-    check('the picker offers a visible way out', Boolean(popover.querySelector('.cp-done')));
+    check('the picker offers a visible way out', Boolean(popover.querySelector('[aria-label=Close]')));
 
     reopenColourField();
     await wait(120);
@@ -730,7 +701,7 @@ async function main() {
     check('the picker shows swatches to choose from', swatchButtons.length > 0);
 
     const pick = swatchButtons.at(-1);
-    const pickedColour = pick.title.split(' ')[0];
+    const pickedColour = pick.dataset.colour;
     pick.click();
     await wait(180);
     check('picking a swatch closes the picker', pickerOnScreen() === false);
@@ -760,16 +731,16 @@ async function main() {
     hexForDoomed.dispatchEvent(new win.Event('input', { bubbles: true }));
     hexForDoomed.dispatchEvent(new win.Event('change', { bubbles: true }));
     await wait(120);
-    popover.querySelector('.cp-row .icon-button').click(); // the "+" keep-this-colour button
+    popover.querySelector('.cp-keep').click(); // the "+" keep-this-colour button
     await wait(200);
 
     const removable = [...popover.querySelectorAll('.cp-swatch')].find(
-      (button) => button.title.includes('alt-click') && button.title.toLowerCase().startsWith(doomedColour),
+      (button) => button.title.includes('Alt-click') && button.dataset.colour.toLowerCase() === doomedColour,
     );
     check('the + button keeps a new colour as a swatch', Boolean(removable), `looking for ${doomedColour}`);
     if (removable) {
       const countBefore = popover.querySelectorAll('.cp-swatch').length;
-      const removedColour = removable.title.split(' ')[0];
+      const removedColour = removable.dataset.colour;
       removable.dispatchEvent(new win.MouseEvent('click', { bubbles: true, altKey: true }));
       await wait(250);
       check('alt-clicking a swatch removes it', popover.querySelectorAll('.cp-swatch').length === countBefore - 1);
@@ -814,7 +785,7 @@ async function main() {
     check('dragging the saturation square does NOT close the picker', pickerOnScreen() === true);
 
     // (a) the ✕ button
-    popover.querySelector('.cp-done').click();
+    popover.querySelector('[aria-label=Close]').click();
     await wait(150);
     check('the close button closes the picker', pickerOnScreen() === false);
 
@@ -828,7 +799,7 @@ async function main() {
     // open test.
     reopenColourField();
     await wait(120);
-    const openField = doc.querySelector('#panel-inspector .colour-field');
+    const openField = doc.getElementById('text-ink');
     openField.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
     openField.click();
     await wait(120);
@@ -874,8 +845,8 @@ async function main() {
     app.renderNow();
     check(
       'the properties panel still refreshes after the picker has been used',
-      doc.querySelector('#panel-inspector .colour-field')?.textContent.toLowerCase().includes(marker),
-      doc.querySelector('#panel-inspector .colour-field')?.textContent ?? 'no field',
+      doc.getElementById('page-colour')?.textContent.toLowerCase().includes(marker),
+      doc.getElementById('page-colour')?.textContent ?? 'no field',
     );
     app.store.undo();
     app.store.select(layerByRole('body').id);
@@ -892,7 +863,7 @@ async function main() {
    * and reporting nothing, which looked exactly like a broken commit.
    */
   function reopenColourField() {
-    const field = doc.querySelector('#panel-inspector .colour-field');
+    const field = doc.getElementById('text-ink');
     if (pickerOnScreen()) {
       field.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
       field.click(); // toggles it shut
@@ -990,8 +961,12 @@ async function main() {
   );
 
   // The real test: reload the editor WITHOUT ?fresh and see the work come back.
+  // The old page has to be gone first, or it is the one that answers.
+  const left = new Promise((resolve) => iframe.addEventListener('load', resolve, { once: true }));
   iframe.src = '/editor.html';
+  await left;
   await waitForBoot();
+  for (let i = 0; i < 40 && !iframe.contentWindow.scriptorium?.store.handouts.length; i += 1) await wait(100);
   const reloaded = iframe.contentWindow.scriptorium;
   check(
     'work survives closing and reopening the tab',

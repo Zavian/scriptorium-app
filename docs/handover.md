@@ -1,0 +1,68 @@
+# Where the project stands
+
+Written on 29 December 2026, to carry on from on another PC. The code says what it does; this says why, and what is next.
+
+## The story in short
+
+1. Scriptorium began as a small local web app (Node, pages in a browser) with Handouts and Diorama. That is the older, private repository `scriptorium`. Its `CLAUDE.md` has 69 numbered decisions, and comments here that say "decision 47" mean that file.
+2. A Diorama can become one 3D model, and out of that grew **Terrain**: raising a battlemap with outlines and brushes.
+3. The older app was merged, and this one written: a real window, everything the Node server did now in Rust, and a completely new UI.
+4. After that: sending to Tabletop Simulator, characters, free fonts, a way in for Claude, movement, right-click menus, own tooltips, uploading handouts, and a see-through top of the window.
+
+## Decided, and why
+
+- **Tauri and Rust, not Electron.** One small `.exe` with nothing to install. Heavy work moves to Rust piece by piece, each piece checked against the earlier result.
+- **The pages have no port.** They talk to Rust over the app's own `scriptorium://` scheme, so no website can reach it.
+- **The UI is one frame for all tools:** the picture fills the window and panels float over it. It came from three directions in `design/`: the layout of A, the lettering and icons of C, the side view of B. Dark calm panels; the strong colour of a tool is only for what is chosen, the main button and icons. Sized for 1920 x 1080.
+- **The top of the window is ours** (`web/js/ui/window-bar.js`). The strip is `app-region: drag`, which makes it a real Windows title bar: dragging, double-click and right-click are Windows' own. `--bar` in `ui.css` is its height, and 0 in a browser.
+- **Minis on slopes:** a map in the game has to have a non-convex collider, and pieces tip over on even a small slope. A script on the map (`crates/core/src/tts-minis.lua`) keeps them upright.
+- **Sending again replaces what is there**, in the same place, so trying things out does not fill the table.
+- **Clicks go through a paper that covers the page.** It is picked in Layers, or under "Over the whole page" on the page's card.
+- **The key for upload.zaes.dev is typed into the app** and kept in its data folder. It was never in a repository.
+
+## Set up another PC
+
+1. Install [Rust](https://rustup.rs) and the Visual Studio Build Tools with "Desktop development with C++".
+2. `cargo build --release -p scriptorium`. The first time downloads the crates.
+3. For the tests also: Node 22 or newer, and Chrome.
+
+Work and settings are not in git. Save a project to a file and open it there, and type the zaes.dev key again (the cog).
+
+## Tests
+
+`cargo test --workspace` for the Rust side. The rest drive the screens in Chrome, against the same core on a port:
+
+```
+cargo build -p scriptorium-serve
+target/debug/scriptorium-serve.exe D:/some/empty/folder 5195
+```
+
+Then, in another terminal (Git Bash):
+
+```
+export APP_ORIGIN=http://127.0.0.1:5195
+export DIORAMA_URL=$APP_ORIGIN/diorama.html TERRAIN_URL=$APP_ORIGIN/terrain.html
+export SELFTEST_URL=$APP_ORIGIN/dev/selftest.html APP_URL=$APP_ORIGIN/editor.html?fresh=1
+export SCRIPTORIUM_DATA=D:/some/empty/folder
+node tests/terrain.js
+```
+
+- `blend diorama handouts holes relief right-click selftest shell start terrain textures ui`, and `mcp`, which opens the real app instead (`node tests/mcp.js <the exe>`, after a build).
+- They can run side by side, but `relief` measures time and wants to be alone, and `diorama` and `terrain` take minutes.
+- `diorama` compares with layers cut by hand. Copy `docs/diorama-reference/` of the older repository to `docs/diorama-reference/` in the test folder.
+- `handouts` uses a stand-in for the free fonts. Start the server with the two addresses in `tests/lib/font-library.js`.
+- To try the app without touching your own work, set `SCRIPTORIUM_HOME` to an empty folder first.
+
+## Not tried yet
+
+- A real upload to zaes.dev. It was only tested against a stand-in.
+- Whether players on other PCs see what was sent, after an upload.
+- Two copies of the app open at once.
+- Windows' snap menu when resting on the maximise button. Dragging to an edge is Windows' own and should do the same.
+
+## Next
+
+- Heavy work to Rust, piece by piece.
+- One copy of the app at a time: opening it again brings the open one forward.
+- Open question: should a character also remember their paper, signature or wax seal?
+- `docs/improve/` has what a critical look at the app found, and what is still weak.

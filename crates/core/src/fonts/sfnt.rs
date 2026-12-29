@@ -19,6 +19,10 @@ pub struct Table {
     length: u32,
 }
 
+/// A font file, or one that was unpacked in memory.
+pub trait Source: Read + Seek {}
+impl<T: Read + Seek> Source for T {}
+
 pub type Tables = BTreeMap<[u8; 4], Table>;
 
 /// Big-endian numbers. Past the end reads as 0; every caller checks the length first.
@@ -43,7 +47,7 @@ impl Numbers for [u8] {
     }
 }
 
-pub fn read_at(file: &mut File, at: u64, length: usize) -> Result<Vec<u8>, String> {
+pub fn read_at(file: &mut impl Source, at: u64, length: usize) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     file.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
     file.take(length as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
@@ -58,7 +62,7 @@ fn format(version: u32) -> Option<&'static str> {
     }
 }
 
-pub fn members(file: &mut File) -> Result<Vec<Member>, String> {
+pub fn members(file: &mut impl Source) -> Result<Vec<Member>, String> {
     let header = read_at(file, 0, 12)?;
     if header.len() < 12 {
         return Err("File is too short to be an SFNT font".into());
@@ -83,7 +87,7 @@ pub fn members(file: &mut File) -> Result<Vec<Member>, String> {
     if found.is_empty() { Err("TTC contained no readable fonts".into()) } else { Ok(found) }
 }
 
-pub fn tables(file: &mut File, offset: u64) -> Result<Tables, String> {
+pub fn tables(file: &mut impl Source, offset: u64) -> Result<Tables, String> {
     let header = read_at(file, offset, 12)?;
     if header.len() < 12 {
         return Err("Truncated sfnt header".into());
@@ -96,7 +100,7 @@ pub fn tables(file: &mut File, offset: u64) -> Result<Tables, String> {
     Ok(records.chunks_exact(16).map(|r| ([r[0], r[1], r[2], r[3]], Table { checksum: r.u32_at(4), offset: r.u32_at(8), length: r.u32_at(12) })).collect())
 }
 
-pub fn table(file: &mut File, tables: &Tables, tag: &[u8; 4]) -> Result<Vec<u8>, String> {
+pub fn table(file: &mut impl Source, tables: &Tables, tag: &[u8; 4]) -> Result<Vec<u8>, String> {
     tables.get(tag).map_or(Ok(Vec::new()), |table| read_at(file, table.offset.into(), table.length as usize))
 }
 

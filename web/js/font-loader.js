@@ -4,7 +4,7 @@
  * A machine with a thousand families cannot load a thousand font files at
  * once; the page would stall for many seconds and eat hundreds of megabytes.
  * So: each face gets a generated CSS family name, and the binary is only
- * fetched when something that uses it scrolls into view.
+ * fetched when something is written in it, or is about to scroll into view.
  *
  * This module is deliberately editor-agnostic. Later stages (canvas text
  * layers, presets) use the same two calls -- `cssFamilyFor` to name a face in
@@ -13,10 +13,8 @@
 
 import { faceFileUrl } from './api.js';
 
-/** faceId -> Promise<FontFace>, so a face is only ever fetched once. */
-const loading = new Map();
-/** faceIds that failed, so we don't retry forever on a broken file. */
-const failed = new Set();
+/** CSS name -> `{ promise, ok }`, so a font is only ever fetched once. `ok` is null until it is here. */
+const asked = new Map();
 
 /**
  * The CSS `font-family` name for a face. Generated rather than using the real
@@ -28,71 +26,65 @@ export function cssFamilyFor(faceId) {
   return `sc-face-${faceId}`;
 }
 
-/**
- * Loads a face into `document.fonts` if it isn't there yet.
- *
- * @param {string} faceId
- * @returns {Promise<boolean>} true when the face is usable.
- */
-export function ensureFaceLoaded(faceId) {
-  if (failed.has(faceId)) return Promise.resolve(false);
-  if (loading.has(faceId)) return loading.get(faceId);
+/** A face of this PC, for the calls below. */
+export const fontOfFace = (faceId) => ({ name: cssFamilyFor(faceId), url: faceFileUrl(faceId) });
 
-  const promise = (async () => {
-    try {
-      const face = new FontFace(cssFamilyFor(faceId), `url("${faceFileUrl(faceId)}")`, {
-        // The generated family holds exactly one face, so it must describe
-        // itself as normal/400 -- otherwise the browser would synthesise.
-        weight: '400',
-        style: 'normal',
-        display: 'swap',
-      });
-      await face.load();
+/** Whether it can be written in at once: true, false when its file is broken, null when it is not here yet. */
+export const fontReady = ({ name }) => asked.get(name)?.ok ?? null;
+/** What is on its way, or undefined when nobody asked for it. */
+export const fontComing = ({ name }) => asked.get(name)?.promise;
+
+/**
+ * Loads a font into `document.fonts` if it isn't there yet.
+ *
+ * @param {{name: string, url: string}} font
+ * @returns {Promise<boolean>} true when it is usable.
+ */
+export function loadFont({ name, url }) {
+  if (asked.has(name)) return asked.get(name).promise;
+  const entry = { ok: null };
+  // The generated family holds exactly one face, so it must describe itself as normal/400 --
+  // otherwise the browser would synthesise.
+  entry.promise = new FontFace(name, `url("${url}")`, { weight: '400', style: 'normal', display: 'swap' }).load().then(
+    (face) => {
       document.fonts.add(face);
-      return true;
-    } catch (error) {
-      failed.add(faceId);
-      console.warn(`[fonts] could not load face ${faceId}:`, error.message);
-      return false;
-    }
-  })();
-
-  loading.set(faceId, promise);
-  return promise;
+      return (entry.ok = true);
+    },
+    (error) => {
+      console.warn(`[fonts] could not load ${name}:`, error.message);
+      return (entry.ok = false);
+    },
+  );
+  asked.set(name, entry);
+  return entry.promise;
 }
 
-/** True if a previous load attempt failed. Used to show a "broken" badge. */
-export function faceFailed(faceId) {
-  return failed.has(faceId);
-}
+export const ensureFaceLoaded = (faceId) => loadFont(fontOfFace(faceId));
 
 /**
- * Loads faces as their elements scroll into view.
- *
- * @param {(element: Element, ok: boolean) => void} onLoaded
- * @returns {{observe: (el: Element, faceId: string) => void, disconnect: () => void}}
+ * Fetches the fonts of a list before their rows are on screen. `want` is given the rows from
+ * the most wanted to the least, each time the list moves. What was wanted before and has not
+ * begun is forgotten, so flinging through a thousand of them does not fetch a thousand.
  */
-export function createLazyFaceLoader(onLoaded) {
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const element = entry.target;
-        observer.unobserve(element);
-        const faceId = element.dataset.faceId;
-        if (!faceId) continue;
-        ensureFaceLoaded(faceId).then((ok) => onLoaded(element, ok));
-      }
-    },
-    // Start a screenful early so previews are ready before they're visible.
-    { rootMargin: '600px 0px' },
-  );
-
+export function createFontQueue(fontOf) {
+  const AT_ONCE = 8;
+  let waiting = [];
+  let busy = 0;
+  function next() {
+    while (busy < AT_ONCE && waiting.length) {
+      const font = waiting.shift();
+      if (fontComing(font)) continue;
+      busy += 1;
+      loadFont(font).finally(() => {
+        busy -= 1;
+        next();
+      });
+    }
+  }
   return {
-    observe(element, faceId) {
-      element.dataset.faceId = faceId;
-      observer.observe(element);
+    want(rows) {
+      waiting = rows.map(fontOf).filter((font) => font && !fontComing(font));
+      next();
     },
-    disconnect: () => observer.disconnect(),
   };
 }

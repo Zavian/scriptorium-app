@@ -54,17 +54,17 @@
  *   'favourites'  whatever the user starred (storage/prefs.js)
  */
 export const CLASS_RAIL = [
-  { id: 'all', label: 'All Classes', hint: 'Every installed family.' },
-  { id: 'favourites', label: '★ Favourites', hint: 'Families you have starred.' },
+  { id: 'all', label: 'All', hint: 'Every installed family.' },
+  { id: 'favourites', label: 'Kept', hint: 'Families you have starred.' },
   { id: 'serif', label: 'Serif', hint: 'Text faces with finishing strokes.' },
-  { id: 'slab', label: 'Slab Serif', hint: 'Heavy, squared-off serifs.' },
-  { id: 'sans', label: 'Sans Serif', hint: 'Text faces without serifs.' },
+  { id: 'slab', label: 'Slab', hint: 'Heavy, squared-off serifs.' },
+  { id: 'sans', label: 'Sans', hint: 'Text faces without serifs.' },
   {
     id: 'script',
     label: 'Script',
     hint: 'Joined, pen-made faces: calligraphy, copperplate, brush.',
   },
-  { id: 'mono', label: 'Monospace', hint: 'Fixed-pitch faces.' },
+  { id: 'mono', label: 'Mono', hint: 'Fixed-pitch faces.' },
   {
     id: 'handwritten',
     label: 'Handwritten',
