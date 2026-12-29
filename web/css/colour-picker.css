@@ -1,0 +1,224 @@
+/*
+ * colour-picker.css -- the app's one colour field and picker (ui/colour-picker.js).
+ *
+ * Its own file, out of panels.css, because BOTH workspaces use it: the handout
+ * inspector's colours and the diorama's side border (decision 50). The diorama
+ * page does not load panels.css, and one picker with two stylesheets would be the
+ * fork decision 39 says to avoid.
+ */
+
+/* --- colour field and picker ---------------------------------------------- */
+
+/* One checkerboard definition, used behind anything that can be see-through. */
+.colour-field-chip,
+.cp-swatch,
+.cp-alpha {
+  background-image:
+    linear-gradient(45deg, #5a5f6d 25%, transparent 25%),
+    linear-gradient(-45deg, #5a5f6d 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #5a5f6d 75%),
+    linear-gradient(-45deg, transparent 75%, #5a5f6d 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+}
+
+.colour-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.colour-field:hover {
+  border-color: var(--accent);
+}
+
+.colour-field-chip {
+  position: relative;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 18px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+/* The colour sits on a child so the checkerboard underneath survives: setting
+   `background` on the chip itself would replace it, and a half-transparent
+   colour would look exactly like a pale opaque one. */
+.colour-ink {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.colour-field-label {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.colour-popover {
+  position: fixed;
+  z-index: 60;
+  width: 258px;
+  padding: 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A title and a close button, for the same reason the font panel has them: a
+   floating surface with no visible way out reads as stuck. */
+.cp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -2px;
+}
+
+.cp-head .hint {
+  font-size: 11px;
+}
+
+.cp-done {
+  flex: 0 0 auto;
+}
+
+.cp-field {
+  position: relative;
+  height: 140px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cp-field-thumb,
+.cp-strip-thumb {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cp-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cp-strip {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.cp-strip-thumb {
+  top: 50%;
+}
+
+.cp-hue {
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 17%,
+    #0f0 33%,
+    #0ff 50%,
+    #00f 67%,
+    #f0f 83%,
+    #f00 100%
+  );
+}
+
+.cp-alpha-ink {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.colour-popover.no-alpha .cp-alpha,
+.colour-popover.no-alpha .cp-alpha-entry {
+  display: none;
+}
+
+.cp-entry {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+  gap: 4px;
+}
+
+.cp-entry-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.cp-hex,
+.cp-channel {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 3px 4px;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-eyedropper:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cp-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 18px;
+}
+
+.cp-swatch {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  padding: 0;
+  cursor: pointer;
+}
+
+.cp-swatch:hover {
+  outline: 1px solid var(--accent);
+}
+

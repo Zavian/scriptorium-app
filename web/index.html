@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-tool="fonts">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scriptorium — Font Browser</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/app.css" />
+  </head>
+  <body>
+    <div class="page-bar">
+      <nav id="tool-switcher" class="menu tool-switcher" aria-label="Tools"></nav>
+    </div>
+
+    <header class="app-header">
+      <div class="titles">
+        <h1>Fonts</h1>
+        <p class="subtitle">Every font installed on this machine, sorted into categories.</p>
+        <p id="stats" class="stats"></p>
+      </div>
+      <div class="header-actions">
+        <button id="refresh" type="button" class="button">Rescan fonts</button>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Filters">
+      <div class="control-row">
+        <label class="field">
+          <span>Search</span>
+          <input id="query" type="search" placeholder="Family name…" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span>Installed for</span>
+          <select id="source-filter">
+            <option value="all">Anyone</option>
+            <option value="system">System (C:\Windows\Fonts)</option>
+            <option value="user">This user only</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Show only</span>
+          <select id="flag-filter">
+            <option value="all">Everything</option>
+            <option value="guessed">Name-guessed categories</option>
+            <option value="conflicted">Conflicting metadata</option>
+            <option value="mixed">Mixed faces in a family</option>
+            <option value="variable">Variable fonts</option>
+            <option value="overridden">Manually corrected</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Sample text</span>
+          <select id="sample-mode">
+            <option value="name">Family name</option>
+            <option value="pangram">Pangram</option>
+            <option value="handout">Handout line</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+
+        <label class="field grow">
+          <span>Size</span>
+          <input id="size" type="range" min="14" max="72" value="34" />
+        </label>
+      </div>
+
+      <input id="custom-sample" type="text" class="custom-sample" hidden placeholder="Type your own sample…" />
+
+      <div id="category-filters" class="chips" role="group" aria-label="Category"></div>
+    </section>
+
+    <p id="status" class="status" role="status"></p>
+
+    <main id="results" class="results"></main>
+
+    <details id="diagnostics" class="diagnostics"></details>
+
+    <script type="module" src="/js/ui/tool-switcher.js"></script>
+    <script type="module" src="/js/font-browser.js"></script>
+  </body>
+</html>

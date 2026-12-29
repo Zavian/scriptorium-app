@@ -1,0 +1,15 @@
+[package]
+name = "scriptorium-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+httpdate = "1"
+icu_collator = "2"
+icu_locale_core = "2"
+percent-encoding = "2"
+regex = "1"
+rust-embed = "8"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }

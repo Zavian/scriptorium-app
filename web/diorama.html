@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-tool="diorama">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scriptorium — Diorama maker</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- app.css carries the design tokens, editor.css the panel and toolbar
+         chrome. Both are shared with the handout editor on purpose: one set of
+         tokens is what keeps a growing app from looking like three apps.
+         diorama.css holds only what is genuinely specific to this workspace. -->
+    <!-- The icon font, vendored and served locally: no CDN, works offline.
+         Unicode symbol characters were the previous answer and one of them
+         rendered as a tofu box; see web/js/ui/icons.js. -->
+    <link rel="stylesheet" href="/vendor/material-symbols/material-symbols.css" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/editor.css" />
+    <link rel="stylesheet" href="/css/diorama.css" />
+    <link rel="stylesheet" href="/css/colour-picker.css" />
+    <link rel="stylesheet" href="/css/shell.css" />
+  </head>
+  <body class="editor-body">
+    <header class="editor-bar">
+      <nav id="tool-switcher" class="menu tool-switcher" aria-label="Tools"></nav>
+
+      <!-- FILE ACTIONS ARE IN A MENU (decision 53). As seven equal buttons they
+           pushed the bar onto a second row and hid the two that matter, Save and
+           Export. The ids did not change, so neither did their wiring.
+
+           "Save project" writes the file in the project's own folder; "Save a copy"
+           downloads a snapshot. See web/js/diorama/storage/project-file.js. -->
+      <div class="menu" id="file-menu">
+        <button type="button" class="button menu-button">File</button>
+        <div class="menu-list" hidden>
+          <button id="tool-load-map" type="button" title="Open a battlemap image">Load map…</button>
+          <button id="tool-open-project" type="button" title="Open a .diorama.json project file">Open project…</button>
+          <div class="menu-sep"></div>
+          <button id="tool-save-copy" type="button" title="Download a snapshot of the whole workspace, map included, as a .diorama.json file (Ctrl+Shift+S)" disabled>Save a copy…</button>
+          <div class="menu-sep"></div>
+          <button id="menu-benchmark" type="button" title="The reference map from docs/diorama-reference/">Open the example map</button>
+        </div>
+        <input id="map-file" type="file" accept="image/*" hidden />
+        <input id="project-file" type="file" accept=".json,application/json" hidden />
+      </div>
+
+      <div class="tool-group">
+        <button id="tool-undo" type="button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo">Undo</button>
+        <button id="tool-redo" type="button" class="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">Redo</button>
+      </div>
+
+      <div class="tool-group">
+        <button id="tool-zoom-out" type="button" class="icon-button" title="Zoom out" aria-label="Zoom out">Zoom out</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+        <button id="tool-zoom-in" type="button" class="icon-button" title="Zoom in" aria-label="Zoom in">Zoom in</button>
+        <button id="tool-zoom-100" type="button" class="button" title="Zoom to 100% (1)">1:1</button>
+        <button id="tool-zoom-fit" type="button" class="button" title="Fit the map (0)">Fit</button>
+        <button id="tool-preview-3d" type="button" class="button" title="See the stack in 3D before exporting it (3)" disabled>3D preview</button>
+        <button id="tool-model-3d" type="button" class="button" title="The whole stack as one 3D model for TTS 2.0: look at it, size it, save it (4)" disabled>3D model</button>
+      </div>
+
+      <!-- TWO INDICATORS, because there are now two durable copies and they can
+           legitimately be at different times: IndexedDB is written constantly, the
+           file on disk every twenty seconds or so. A single "Saved" that sometimes
+           meant one and sometimes the other is precisely the confusion the request
+           anticipated. Both are named, and neither ever shows a tick it has not
+           earned — storage can genuinely be unavailable (decision 16) and a tool
+           that lies about having saved is worse than one that admits it cannot.
+
+           The project-file one is a <button> because it DOES something: it opens the
+           folder it names, in whatever file manager is registered. -->
+      <button id="project-status" type="button" class="project-status" disabled>No project file</button>
+      <span id="save-status" class="save-status">Saves as you work</span>
+
+      <div class="tool-group bar-actions">
+        <button id="tool-save-project" type="button" class="button" title="Write the project file into the project's folder on disk, now (Ctrl+S)" disabled>
+          Save project
+        </button>
+        <!-- In the bar as well as in Properties: it is what a finished map ends with. -->
+        <button id="tool-export-all" type="button" class="button is-primary" title="Write every layer to a PNG, in stack order" disabled>
+          Export all layers
+        </button>
+      </div>
+    </header>
+
+    <!-- THE SHARED SHELL (CLAUDE.md decision 40): the same rail | canvas | dock
+         as editor.html, from the same css/shell.css and ui/shell.js. -->
+    <div class="editor-layout editor-layout-diorama ws-shell">
+      <!-- Every button's label is plain text here and the icon is attached in
+           diorama.js, in one table. Two reasons: a codepoint in markup
+           (`&#xe14c;`) is exactly as unreadable as the Unicode glyph it replaced,
+           and the plain text is what shows if the module ever fails to load. In the
+           rail the label is hidden visually (shell.css) and stays the accessible
+           name. -->
+      <nav class="tool-rail" aria-label="Tools">
+        <!-- What you are doing when you are not drawing or detecting. It always was a
+             mode; without a button nothing on the rail was lit and nothing said so. -->
+        <button id="tool-select" type="button" class="rail-button is-on" title="Select: pick layers, move them and their vertices (V)">Select</button>
+        <div class="rail-sep"></div>
+        <button id="tool-draw" type="button" class="rail-button" title="Draw a new shape by hand (P)">Draw shape</button>
+        <!-- Detect is beside Draw because they are the two ways to make a layer and
+             the design doc's central finding is that a map needs both: organic
+             boundaries are detected, architecture is drawn. Putting them together is
+             what makes that a choice rather than a hidden feature. -->
+        <button id="tool-detect" type="button" class="rail-button" title="Detect region: drag a rough blob round a thing, or click a flat region (D)">
+          Detect region
+        </button>
+        <button id="tool-close-shape" type="button" class="rail-button" title="Close the shape being drawn (Enter)" disabled>
+          Close shape
+        </button>
+        <div class="rail-sep"></div>
+        <!-- Isolate sits with the two layer-making tools rather than with the zoom
+             controls, because it is what you press straight after making a layer: it
+             shows the selection on its own so you can see whether it is the shape you
+             meant before committing to it. Photoshop's "view mask" is the same move at
+             the same moment. -->
+        <button id="tool-isolate" type="button" class="rail-button" title="Isolate: show only the selected layer, or its whole group, everything else dimmed (I)" disabled>
+          Isolate
+        </button>
+        <button id="tool-duplicate" type="button" class="rail-button" title="Duplicate the selected layer (Ctrl+D)" disabled>
+          Duplicate
+        </button>
+        <button id="tool-new-group" type="button" class="rail-button" title="Put the selected layer in a new group (Ctrl+G)">New group</button>
+      </nav>
+
+      <main id="canvas-wrap" class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+        <div id="canvas-empty" class="canvas-empty" hidden>
+          <h2>Start with a battlemap</h2>
+          <p>Drop an image here, or load one. Then cut it into layers, give each a height, and export the stack for Tabletop Simulator.</p>
+          <div class="canvas-empty-actions">
+            <button id="empty-load" type="button" class="button is-primary">Load map…</button>
+            <button id="empty-open" type="button" class="button">Open project…</button>
+            <button id="tool-benchmark" type="button" class="button" title="The reference map from docs/diorama-reference/">Try the example map</button>
+          </div>
+        </div>
+        <!-- One line of feedback, over the canvas rather than in a sidebar: what
+             it says is always about the gesture in progress, and a message about
+             the pointer belongs next to the pointer. -->
+        <p id="status-line" class="status-line"></p>
+      </main>
+
+      <!-- [Properties | Keys] over [Layers]. The shortcut reference is a TAB now,
+           not a <details> under the Properties panel: the stage 2 list once pushed
+           "Export all N layers" off the bottom of the sidebar (decision 29), and a
+           tab cannot push anything. -->
+      <aside id="dock" class="dock">
+        <section class="dock-group">
+          <div class="dock-pane" data-tab="Properties" data-tab-id="properties">
+            <div id="panel-inspector" class="scroll"></div>
+          </div>
+          <div class="dock-pane shortcuts" data-tab="Keys" data-tab-id="keys">
+            <div class="scroll">
+              <h3 class="shortcut-head">Tools</h3>
+              <div class="shortcut"><kbd>V</kbd><span>Select</span></div>
+              <div class="shortcut"><kbd>P</kbd><span>Draw a shape</span></div>
+              <div class="shortcut"><kbd>D</kbd><span>Detect a region</span></div>
+              <div class="shortcut"><kbd>I</kbd><span>Isolate the selected layer</span></div>
+              <div class="shortcut"><kbd>H</kbd><span>Hide or show the selected layer</span></div>
+              <h3 class="shortcut-head">While drawing</h3>
+              <div class="shortcut"><kbd>Click</kbd><span>Place a vertex</span></div>
+              <div class="shortcut"><kbd>Enter</kbd><span>Close the shape; clicking the first vertex does too</span></div>
+              <div class="shortcut"><kbd>Backspace</kbd><span>Take back the last vertex</span></div>
+              <div class="shortcut"><kbd>Hold Ctrl</kbd><span>Draw without snapping to edges</span></div>
+              <div class="shortcut"><kbd>Escape</kbd><span>Cancel</span></div>
+              <h3 class="shortcut-head">While detecting</h3>
+              <div class="shortcut"><kbd>Drag</kbd><span>Rough lasso; the boundary is found for you</span></div>
+              <div class="shortcut"><kbd>Click</kbd><span>Trace a flat region</span></div>
+              <h3 class="shortcut-head">Editing vertices</h3>
+              <div class="shortcut"><kbd>Drag a vertex</kbd><span>Move it, or the whole selection</span></div>
+              <div class="shortcut"><kbd>Click an edge</kbd><span>Add a vertex and drag it</span></div>
+              <div class="shortcut"><kbd>Alt + click</kbd><span>Remove a vertex</span></div>
+              <div class="shortcut"><kbd>Hover + Delete</kbd><span>Remove the vertex under the pointer, no click first</span></div>
+              <div class="shortcut"><kbd>Drag empty canvas</kbd><span>Box select; Shift adds</span></div>
+              <div class="shortcut"><kbd>Shift + click</kbd><span>Add or remove one vertex</span></div>
+              <div class="shortcut"><kbd>Delete</kbd><span>Remove every selected vertex</span></div>
+              <div class="shortcut"><kbd>Arrow keys</kbd><span>Nudge; Shift for 10px</span></div>
+              <h3 class="shortcut-head">Layers</h3>
+              <div class="shortcut"><kbd>Drag inside</kbd><span>Move the whole shape</span></div>
+              <div class="shortcut"><kbd>Double-click a name</kbd><span>Rename</span></div>
+              <div class="shortcut"><kbd>Drag a row</kbd><span>Reorder, or drop it into a group</span></div>
+              <div class="shortcut"><kbd>Ctrl + D</kbd><span>Duplicate</span></div>
+              <div class="shortcut"><kbd>Ctrl + G</kbd><span>Group; Ctrl + Shift + G ungroups</span></div>
+              <h3 class="shortcut-head">View</h3>
+              <div class="shortcut"><kbd>Wheel</kbd><span>Zoom at the pointer</span></div>
+              <div class="shortcut"><kbd>Space + drag</kbd><span>Pan, also while drawing; middle drag works too</span></div>
+              <div class="shortcut"><kbd>Space + wheel</kbd><span>Pan</span></div>
+              <div class="shortcut"><kbd>0</kbd><span>Fit the map</span></div>
+              <div class="shortcut"><kbd>1</kbd><span>Zoom to 100%</span></div>
+              <div class="shortcut"><kbd>3</kbd><span>3D preview</span></div>
+              <div class="shortcut"><kbd>4</kbd><span>3D model</span></div>
+              <h3 class="shortcut-head">File</h3>
+              <div class="shortcut"><kbd>Ctrl + Z</kbd><span>Undo; Ctrl + Shift + Z redoes</span></div>
+              <div class="shortcut"><kbd>Ctrl + S</kbd><span>Save the project file</span></div>
+              <div class="shortcut"><kbd>Ctrl + Shift + S</kbd><span>Download a copy</span></div>
+            </div>
+          </div>
+        </section>
+        <div class="dock-split" role="separator" aria-orientation="horizontal" title="Drag to resize, double-click to reset"></div>
+        <section class="dock-group">
+          <div class="dock-pane" data-tab="Layers" data-tab-id="layers">
+            <div id="panel-shapes" class="scroll"></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/js/ui/tool-switcher.js"></script>
+    <script type="module" src="/js/diorama/diorama.js"></script>
+  </body>
+</html>

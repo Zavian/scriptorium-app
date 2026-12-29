@@ -1,0 +1,11 @@
+[package]
+name = "scriptorium"
+version.workspace = true
+edition.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+scriptorium-core = { path = "../crates/core" }
+tauri = { version = "2", features = [] }

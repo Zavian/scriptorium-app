@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A folded sheet with three lines of text: the handout, not the scroll cliché.
+       Gold is the app's accent (app.css --accent); the dark ground keeps it legible
+       in a browser tab on either theme. -->
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1d1b17"/>
+  <path d="M16 12h22l10 10v30a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2z" fill="#c9a227"/>
+  <path d="M38 12v8a2 2 0 0 0 2 2h8" fill="#8a6f1a"/>
+  <g fill="#1d1b17">
+    <rect x="19" y="30" width="22" height="3" rx="1.5"/>
+    <rect x="19" y="37" width="26" height="3" rx="1.5"/>
+    <rect x="19" y="44" width="16" height="3" rx="1.5"/>
+  </g>
+</svg>

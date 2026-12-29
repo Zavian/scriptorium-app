@@ -1,0 +1,525 @@
+/*
+ * panels.css -- the stage 3 surfaces: the font panel, the colour picker and
+ * the export dialog.
+ *
+ * Same tokens as app.css and editor.css; no new palette (app.css says why).
+ * Kept as a third file rather than appended to editor.css because these three
+ * are self-contained components, and a 900-line stylesheet is where "which
+ * rule is fighting which" starts.
+ */
+
+/* --- the font panel column ------------------------------------------------ */
+
+/* The font panel's grid column -- zero-wide until it opens -- is declared in
+   shell.css with the rest of the shell, as `.ws-shell.has-fonts`. It used to be
+   here, which put the one layout rule both workspaces needed to agree on in a
+   file only one of them loads. */
+.sidebar-fonts {
+  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.font-panel {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 0;
+}
+
+.font-panel-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.font-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.font-panel-body {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  min-height: 0;
+}
+
+.font-panel-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.font-sample-input {
+  width: 120px;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.font-status {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- class rail ----------------------------------------------------------- */
+
+.font-rail {
+  border-right: 1px solid var(--border);
+  overflow: auto;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.font-rail-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: baseline;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.font-rail-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.font-rail-item.is-on {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+.font-rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-rail-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  flex: 0 0 auto;
+}
+
+/* --- the list ------------------------------------------------------------- */
+
+/* `.vlist` belongs to ui/virtual-list.js, not to the font panel. That module
+   adds the class itself and then positions rows absolutely inside a spacer, so
+   these three declarations are load-bearing: without them the rows stack at the
+   top of the page instead of scrolling. Keeping them here, under their own
+   selector, is what makes the list reusable — the next panel that wants one
+   needs no CSS of its own. */
+.vlist {
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+}
+
+.font-list {
+  outline: none;
+}
+
+.font-group {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-sunken);
+  border-bottom: 1px solid var(--border);
+}
+
+.font-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 8px;
+  cursor: default;
+  border-left: 2px solid transparent;
+  overflow: hidden;
+}
+
+.font-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* The highlight is what the arrow keys move and what the canvas is previewing,
+   so it has to read as "this one", not as a hover. */
+.font-row.is-highlight {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.font-row-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.font-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.font-format {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.font-star,
+.font-twisty {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px;
+}
+
+.font-star.is-on {
+  color: var(--accent);
+}
+
+.font-star:hover,
+.font-twisty:hover {
+  color: var(--text);
+}
+
+.font-sample {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+  line-height: 1.15;
+  color: var(--text);
+  /* Until the real face loads this is the UI font, which is honest: it is not
+     claiming to be the font yet. */
+  font-family: var(--ui-font);
+}
+
+.font-sample.is-broken {
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.font-sample-small {
+  font-size: 15px;
+  text-align: right;
+}
+
+.font-row-face {
+  flex-direction: row;
+  align-items: center;
+  padding-left: 26px;
+}
+
+.font-face-name {
+  flex: 0 0 44%;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-badge {
+  flex: 0 0 auto;
+  font-size: 9px;
+  border-radius: 999px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.font-badge.is-ok {
+  color: var(--ok);
+}
+.font-badge.is-warn {
+  color: var(--warn);
+}
+.font-badge.is-bad {
+  color: #e2706e;
+}
+
+/* The class dropdown is inline on every row but stays out of the way until the
+   row is the one being looked at -- 423 visible dropdowns is not a font list. */
+.font-class-select {
+  flex: 0 0 auto;
+  max-width: 130px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+  font-size: 11px;
+  padding: 1px 3px;
+}
+
+.font-row:hover .font-class-select,
+.font-row.is-highlight .font-class-select,
+.font-class-select:focus {
+  opacity: 1;
+}
+
+/* The colour field and picker moved to colour-picker.css, which both workspaces
+ * load: the diorama's side border uses the same picker (decision 50). */
+
+/* --- dialogs -------------------------------------------------------------- */
+
+.dialog-host {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(8, 9, 13, 0.6);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+/* `display: grid` above beats the browser's own `[hidden] { display: none }`, so
+   hiding this used to need its own rule here. That is now handled once, for
+   every component, by `[hidden] { display: none !important }` in app.css — which
+   is where the reasoning lives. This note stays because the trap is not obvious
+   and the colour picker lost three rounds to it after this dialog had already
+   been patched for it in isolation. */
+
+.dialog {
+  width: min(460px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  padding: 14px 16px 16px;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.dialog-actions {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.button.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.export-list {
+  max-height: 220px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  margin: 8px 0;
+}
+
+.export-row,
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.export-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.export-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.export-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-row-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- the paper picker (ui/paper-picker.js) --------------------------------- */
+
+/* A grid of real thumbnails, because "which of these looks like the sheet I
+   want" is not a question a list of words can answer -- "Parchment" and "Folded
+   parchment" are indistinguishable until you see them.
+
+   `auto-fill` rather than a fixed column count: the number of papers is whatever
+   the manifest says, and the whole design of this feature is that adding one is
+   dropping in a file. A layout that needed editing when the fourth texture
+   arrived would be the same mistake one level up. */
+/* Wider than the other dialogs, which are columns of fields. This one is a grid
+   of pictures, and at the shared 460px the cards were tight enough that "Under
+   the ink" wrapped onto three lines inside its button. */
+.dialog.paper-dialog {
+  width: min(780px, 100%);
+}
+
+/* The two sections scroll TOGETHER, in one box. Giving each grid its own
+   scroller would mean nine papers and nine overlays each in a short window,
+   with the second one's heading permanently half off the top -- and the user
+   would have to find out there was a second list at all. */
+.paper-sections {
+  max-height: 58vh;
+  margin: 10px 0;
+  padding: 2px;
+}
+
+.paper-section > h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+/* Enough air above the second heading that the split reads as two groups
+   rather than as one long grid with a line of text in the middle. */
+.paper-section + .paper-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.paper-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+  margin: 12px 0 0;
+}
+
+.paper-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* The note sits between the name and the buttons, and cards whose notes are one
+   line shorter than their neighbours' left their Add buttons at different
+   heights down the row. Push it to fill the slack instead. */
+.paper-card .hint {
+  flex: 1 1 auto;
+}
+
+/* The checkerboard shows through a texture with alpha, and is also what a
+   missing file leaves behind -- so "not loaded" and "pale paper" never look the
+   same. Same argument as the diorama export thumbnails. */
+.paper-thumb {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background:
+    repeating-conic-gradient(#6f7480 0% 25%, #8b909c 0% 50%) 50% / 14px 14px;
+}
+
+/* An overlay thumbnail is already composited over a paper colour by
+   `make-textures.js`, so it is an opaque picture of the result rather than a
+   transparent mark. `contain` keeps a square mark square inside the 3:4 tile
+   instead of cropping the ring off a cup ring. */
+.paper-thumb.is-overlay {
+  object-fit: contain;
+  background: var(--bg-sunken);
+}
+
+.paper-name {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.paper-placement {
+  margin-top: 2px;
+}
+
+/* Sits where a paper's placement switch sits, so the two kinds of card are the
+   same height and the rows still line up. */
+.paper-size {
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two words that must not wrap to three lines in a card this size. */
+.paper-placement .segment {
+  padding: 6px 4px;
+  line-height: 1.25;
+}
+
+.paper-card .button {
+  padding: 7px 10px;
+}
+
+/* `.save-status` moved to editor.css when the diorama workspace gained an
+   autosave indicator of its own. Both pages load editor.css; only the handout
+   editor loads this file, so a toolbar rule living here was a rule one of its two
+   users could not see -- the same mistake `.vlist` made (CLAUDE.md, diorama stage
+   1 traps) and the same reason the tool switcher is in app.css too. */

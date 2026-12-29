@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-tool="handouts">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scriptorium — Editor</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The vendored icon font. Shared with the diorama workspace, because one set
+         of icons is what keeps a two-workspace app from looking like two apps --
+         the same argument the shared CSS tokens are already making. -->
+    <link rel="stylesheet" href="/vendor/material-symbols/material-symbols.css" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/editor.css" />
+    <link rel="stylesheet" href="/css/panels.css" />
+    <link rel="stylesheet" href="/css/colour-picker.css" />
+    <link rel="stylesheet" href="/css/shell.css" />
+  </head>
+  <body class="editor-body">
+    <header class="editor-bar">
+      <nav id="tool-switcher" class="menu tool-switcher" aria-label="Tools"></nav>
+
+      <!-- Which PROJECT is open (decision 43): each is a canvas of handouts,
+           saved separately in this browser. Built by ui/project-switcher.js. -->
+      <div id="project-switch" class="tool-group project-switch"></div>
+
+      <div class="tool-group">
+        <!-- Plain text labels; the icons are attached in editor.js, in one table.
+             A codepoint in markup is as unreadable as the Unicode glyph it
+             replaced, and the text is what shows if the module fails to load. -->
+        <button id="tool-undo" type="button" class="icon-button" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="tool-redo" type="button" class="icon-button" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      </div>
+
+      <div class="tool-group">
+        <button id="tool-zoom-out" type="button" class="icon-button" title="Zoom out">Zoom out</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+        <button id="tool-zoom-in" type="button" class="icon-button" title="Zoom in">Zoom in</button>
+        <button id="tool-zoom-100" type="button" class="button" title="Zoom to 100% (1)">1:1</button>
+        <button id="tool-zoom-fit" type="button" class="button" title="Fit everything (0)">Fit</button>
+        <button id="tool-zoom-selection" type="button" class="button" title="Zoom to selection (2)">
+          Selection
+        </button>
+      </div>
+
+      <p id="save-status" class="save-status" title="Work is kept in this browser as you go">Saving…</p>
+
+      <div class="tool-group bar-actions">
+        <button id="tool-open-project" type="button" class="button" title="Open a project file">Open…</button>
+        <button id="tool-save-project" type="button" class="button" title="Save the project to a file (Ctrl+S)">Save file</button>
+        <!-- Hidden because a styled button is nicer than the browser's; the
+             input is still the thing that does the work. -->
+        <input id="project-file" type="file" accept=".json,application/json" hidden />
+        <button id="tool-export" type="button" class="button is-primary" title="Export handouts as PNG (Ctrl+E)">Export</button>
+      </div>
+    </header>
+
+    <!-- THE SHARED SHELL (CLAUDE.md decision 40): tool rail | canvas | font
+         panel | dock. diorama.html uses the same three pieces and the same
+         css/shell.css + ui/shell.js; only `has-fonts` is particular to this page. -->
+    <div id="editor-layout" class="editor-layout ws-shell has-fonts">
+      <!-- The tools that MAKE something. Icon-only; each label stays in the button
+           (visually hidden) as its accessible name, and the icons are attached in
+           editor.js from one table. -->
+      <nav class="tool-rail" aria-label="Tools">
+        <!-- The two TOOLS, latching like the diorama's draw/detect: Move is the
+             ordinary editor, Brush paints the selected layer's mask (decision 45). -->
+        <button id="tool-move" type="button" class="rail-button is-on" title="Move: select, drag, resize and rotate (V)">Move</button>
+        <button id="tool-brush" type="button" class="rail-button" title="Mask brush: paint a layer away or back, with soft edges (B)">Mask brush</button>
+        <div class="rail-sep"></div>
+        <button id="tool-add-handout" type="button" class="rail-button" title="New handout on the canvas">New handout</button>
+        <div class="rail-sep"></div>
+        <button id="tool-add-text" type="button" class="rail-button" title="New text layer (T)">Text</button>
+        <button id="tool-add-image" type="button" class="rail-button" title="New image layer">Image</button>
+        <button
+          id="tool-add-paper"
+          type="button"
+          class="rail-button"
+          title="Paper &amp; wear: the paper the handout is made of, or a crease, stain or scorch to put on it"
+        >Paper &amp; wear</button>
+        <div class="rail-sep"></div>
+        <button id="tool-fonts" type="button" class="rail-button" title="Browse the machine's fonts (F)">Fonts</button>
+        <button id="tool-new-group" type="button" class="rail-button" title="Group the selected layers (Ctrl+G)">New group</button>
+      </nav>
+
+      <main id="canvas-wrap" class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+        <!-- Says a group is isolated, because a sheet with half its layers gone
+             looks broken unless something on screen says why. -->
+        <p id="isolate-banner" class="isolate-banner" hidden></p>
+        <!-- The mask brush's options, shown only while it is the tool. -->
+        <div id="brush-bar" class="brush-bar" hidden></div>
+        <!-- Overlays live inside the canvas wrapper so they are positioned
+             against the canvas, not the page. -->
+        <div id="export-host" class="dialog-host" hidden></div>
+        <div id="paper-host" class="dialog-host" hidden></div>
+      </main>
+
+      <!-- data-owns-keys: the font panel runs its own arrow-key model, so the
+           canvas shortcuts stand aside while focus is inside it. See
+           interact/keyboard.js. -->
+      <aside
+        id="panel-fonts"
+        class="sidebar sidebar-fonts font-panel"
+        aria-label="Fonts"
+        data-owns-keys
+      ></aside>
+
+      <!-- One column, two tab groups: [Properties | Swatches | Keys] over
+           [Layers | Handouts]. Emanuele's choice over a two-column dock. -->
+      <aside id="dock" class="dock">
+        <section class="dock-group">
+          <div class="dock-pane" data-tab="Properties" data-tab-id="properties">
+            <div id="panel-inspector" class="scroll"></div>
+          </div>
+          <div class="dock-pane" data-tab="Swatches" data-tab-id="swatches">
+            <div id="panel-swatches" class="scroll"></div>
+          </div>
+          <div class="dock-pane shortcuts" data-tab="Keys" data-tab-id="keys">
+            <div class="scroll">
+              <div id="shortcut-list"></div>
+              <h3 class="shortcut-head">View</h3>
+              <div class="shortcut"><kbd>Wheel</kbd><span>Zoom at the pointer</span></div>
+              <div class="shortcut"><kbd>Shift + Wheel</kbd><span>Pan sideways</span></div>
+              <div class="shortcut"><kbd>Space / middle drag</kbd><span>Pan</span></div>
+              <h3 class="shortcut-head">Layers on the canvas</h3>
+              <div class="shortcut"><kbd>Double click</kbd><span>Edit text in place</span></div>
+              <div class="shortcut"><kbd>Shift + click</kbd><span>Add or remove from the selection</span></div>
+              <div class="shortcut"><kbd>Ctrl + drag</kbd><span>Move without snapping</span></div>
+              <div class="shortcut"><kbd>Shift + handle</kbd><span>Keep aspect ratio, or turn in 15° steps</span></div>
+              <h3 class="shortcut-head">Handouts</h3>
+              <div class="shortcut"><kbd>Drag a page edge</kbd><span>Resize; layers stay where they are</span></div>
+              <div class="shortcut"><kbd>Alt + page edge</kbd><span>Resize and scale the layers too</span></div>
+              <div class="shortcut"><kbd>Alt + drag</kbd><span>Move the whole handout; dragging its name does too</span></div>
+              <h3 class="shortcut-head">Mask brush</h3>
+              <div class="shortcut"><kbd>B / V</kbd><span>Mask brush / back to Move</span></div>
+              <div class="shortcut"><kbd>X</kbd><span>Swap Hide and Reveal</span></div>
+              <div class="shortcut"><kbd>[ / ]</kbd><span>Smaller / bigger</span></div>
+              <h3 class="shortcut-head">Panels</h3>
+              <div class="shortcut"><kbd>↑ ↓ in Fonts</kbd><span>Browse fonts, live on the canvas</span></div>
+              <div class="shortcut"><kbd>Wheel over Blend</kbd><span>Walk the blend modes, one undo step</span></div>
+            </div>
+          </div>
+        </section>
+        <div class="dock-split" role="separator" aria-orientation="horizontal" title="Drag to resize, double-click to reset"></div>
+        <section class="dock-group">
+          <div class="dock-pane" data-tab="Layers" data-tab-id="layers">
+            <!-- Blend and Opacity at the head of the layer list, where Photoshop
+                 keeps them. Built once and updated in place: see ui/layer-head.js. -->
+            <div id="layers-head"></div>
+            <div id="panel-layers" class="scroll"></div>
+          </div>
+          <div class="dock-pane" data-tab="Handouts" data-tab-id="handouts">
+            <div id="panel-artboards" class="scroll"></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/js/ui/tool-switcher.js"></script>
+    <script type="module" src="/js/editor.js"></script>
+  </body>
+</html>

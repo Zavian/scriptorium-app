@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en" data-tool="terrain">
+<head>
+<meta charset="utf-8">
+<title>Scriptorium: one UI for every tool (mock-up)</title>
+<style>
+/* Every size, corner and colour is one of these. Nothing below writes its own. */
+:root {
+  --row: 28px; --corner: 6px; --text: 13px; --panel: 320px;
+  --small: calc(var(--text) - 1px); --head: calc(var(--text) + 1px);
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+  --back: #0f1014; --panel-bg: #1b1d24; --field: #121318; --raised: #262933; --line: #30333f;
+  --ink: #eceDf2; --quiet: #a4a9b8; --bad: #e88474;
+  --accent: #74b55c; --on-accent: #10130d;
+  --tint: color-mix(in srgb, var(--accent) 18%, transparent);
+  --light: color-mix(in srgb, var(--accent) 60%, white);
+  color-scheme: dark; accent-color: var(--accent);
+}
+[data-tool=handouts] { --accent: #c9a227 } [data-tool=diorama] { --accent: #9d86ee } [data-tool=terrain] { --accent: #74b55c }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { height: 100vh; overflow: hidden; background: var(--back); color: var(--ink); font: var(--text)/1.4 "Segoe UI", system-ui, sans-serif; user-select: none }
+button, input, select { font: inherit; color: inherit }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block }
+:focus-visible { outline: 2px solid var(--light); outline-offset: 1px }
+::-webkit-scrollbar { width: 10px } ::-webkit-scrollbar-thumb { background: #454a5a; border-radius: 5px; border: 2px solid var(--panel-bg) }
+
+/* the frame, the same for every tool */
+.app { height: 100%; display: grid; grid-template: "top top top" 48px "rail stage side" 1fr / 48px 1fr var(--panel) }
+.top { grid-area: top; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); background: var(--panel-bg); border-bottom: 1px solid var(--line) }
+.push { margin-left: auto }
+.rail { grid-area: rail; background: var(--panel-bg); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0 }
+.rail hr { width: 24px; border: 0; border-top: 1px solid var(--line); margin: var(--s1) 0 }
+.stage { grid-area: stage; position: relative; overflow: hidden; display: grid; place-items: center }
+.side { grid-area: side; background: var(--panel-bg); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0 }
+.scroll { overflow: auto; flex: 1; min-height: 0 }
+.foot { position: absolute; inset: auto var(--s3) var(--s3); display: flex; justify-content: space-between; align-items: end; gap: var(--s3); pointer-events: none }
+.foot > * { pointer-events: auto }
+.bar { display: flex; align-items: center; gap: 2px; background: var(--panel-bg); border: 1px solid var(--line); border-radius: var(--corner); padding: 2px }
+.hint { padding: 5px 10px; color: var(--ink) }
+
+/* the parts */
+.b { height: var(--row); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--corner); background: var(--raised); cursor: pointer; white-space: nowrap }
+.b:hover { border-color: #525768; background: #2e323e }
+.b:active { background: var(--field) }
+.b.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600 }
+.b.main:hover { background: var(--light) }
+.b.plain { background: none; border-color: transparent } .b.plain:hover { background: var(--raised) }
+.b.icon { width: var(--row); padding: 0 }
+.rail .b.icon { width: 34px; height: 34px }
+.b.on { background: var(--tint); border-color: var(--accent); color: var(--light) }
+.b:disabled { opacity: .4; pointer-events: none }
+.b.danger { color: var(--bad) }
+.row { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: var(--s2); min-height: var(--row) }
+.row > span { color: var(--quiet) }
+.f, .sel { height: var(--row); width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: var(--corner); padding: 0 var(--s2) }
+.f:hover, .sel:hover { border-color: #525768 }
+.num { display: grid; grid-template-columns: 1fr 76px; gap: var(--s2); align-items: center }
+.num input[type=range] { width: 100%; height: 16px; cursor: pointer }
+.num .box { position: relative } .num .f { text-align: right; padding-right: var(--s2); font-variant-numeric: tabular-nums }
+.num .unit .f { padding-right: 24px } .num .u { position: absolute; right: 7px; top: 50%; translate: 0 -50%; color: var(--quiet); font-size: var(--small); pointer-events: none }
+.sw { width: 34px; height: 20px; border-radius: 10px; background: #434757; border: 0; position: relative; cursor: pointer; justify-self: end }
+.sw::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .15s }
+.sw[aria-checked=true] { background: var(--accent) } .sw[aria-checked=true]::after { left: 17px }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--field); border: 1px solid var(--line); border-radius: var(--corner); padding: 2px; gap: 2px; height: var(--row) }
+.seg button { border: 0; background: none; border-radius: calc(var(--corner) - 2px); color: var(--quiet); cursor: pointer; padding: 0; display: grid; place-items: center }
+.seg button:hover { color: var(--ink) } .seg .on { background: var(--tint); color: var(--light) }
+.chip { display: flex; align-items: center; gap: var(--s2); cursor: pointer; text-align: left }
+.chip i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #ffffff40 }
+.sec { border-bottom: 1px solid var(--line) }
+.sec > h3 { font-size: var(--text); font-weight: 600; display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); cursor: pointer }
+.sec > h3:hover { background: #ffffff08 }
+.sec > h3 svg { width: 14px; height: 14px; transition: rotate .15s; color: var(--quiet) } .sec.shut > h3 svg { rotate: -90deg }
+.sec > h3 small { margin-left: auto; font-weight: 400; font-size: var(--small); color: var(--quiet) }
+.sec > div { display: grid; gap: var(--s2); padding: 0 var(--s3) var(--s3) } .sec.shut > div { display: none }
+.title { padding: var(--s3); display: flex; align-items: center; gap: var(--s2); border-bottom: 1px solid var(--line) }
+.title b { font-size: var(--head); font-weight: 600 } .title small { color: var(--quiet); font-size: var(--small); display: block }
+.title .push { display: flex; gap: 2px }
+.list { border-top: 1px solid var(--line); max-height: 44%; display: flex; flex-direction: column; flex: none }
+.list header { display: flex; align-items: center; gap: 2px; padding: var(--s1) var(--s1) var(--s1) var(--s3); font-weight: 600 }
+.li { display: flex; align-items: center; gap: var(--s2); height: 34px; padding: 0 var(--s3) 0 var(--s1); cursor: pointer; border-top: 1px solid var(--line) }
+.li:hover { background: #ffffff08 } .li.on { background: var(--tint) } .li.on > svg:not(.eye) { color: var(--light) }
+.li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .li small { margin-left: auto; color: var(--quiet); font-size: var(--small); font-variant-numeric: tabular-nums }
+.li.in { padding-left: 24px } .li .off { opacity: .35 }
+.menu { position: relative }
+.pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 9; min-width: 230px; background: var(--raised); border: 1px solid #454a5a; border-radius: calc(var(--corner) + 2px); padding: var(--s1); box-shadow: 0 10px 30px #0009 }
+.pop button { width: 100%; justify-content: start; padding: 0 var(--s2) } .pop kbd { margin-left: auto; color: var(--quiet); font: inherit; font-size: var(--small) }
+.pop hr { border: 0; border-top: 1px solid var(--line); margin: var(--s1) 0 } .pop.right { left: auto; right: 0 }
+.app-b { height: 36px; font-size: var(--head); font-weight: 600; padding: 0 var(--s2) 0 var(--s1) } .pop .app-b { height: 44px }
+.app-b svg.logo { width: 30px; height: 30px } .logo .g { fill: #7d8295 } .logo .l { fill: #eceef4 } .logo .a { fill: var(--accent) }
+.app-b em { font-style: normal; font-weight: 400; font-size: var(--small); color: var(--quiet); display: block; line-height: 1.2 } .app-b strong { line-height: 1.2; display: block; text-align: left; font-weight: 600 }
+.saved { color: var(--quiet); font-size: var(--small); display: flex; align-items: center; gap: 5px } .saved svg { width: 14px; height: 14px; color: var(--accent) }
+
+/* the picture in the middle */
+.map { position: relative; height: calc(100% - 96px); aspect-ratio: 3600/5040; background: url(../web/reference/Fleetbreaker_Castle.jpg) center/100% 100%; box-shadow: 0 8px 40px #0008 }
+.map svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.page { background: #e8d9b4; color: #3a2a15; font-family: Georgia, serif; height: calc(100% - 96px); aspect-ratio: 8.5/11; padding: 7% 6%; font-size: clamp(11px, 1.7vh, 17px); line-height: 1.7; box-shadow: 0 8px 40px #0008 }
+.page h1 { font-size: 2em; font-weight: 400; text-align: center; outline: 1.5px solid var(--accent); outline-offset: 10px; text-shadow: 0 6px 8px #3a2a1566; margin-bottom: 1.6em; line-height: 1.2 } .page p { margin-bottom: 1.2em }
+
+/* the sheet of parts */
+.sheet { position: absolute; inset: 0; overflow: auto; background: var(--back); padding: 32px 40px }
+.sheet h2 { font-size: 20px; font-weight: 600 } .sheet p { color: var(--quiet); max-width: 64ch; margin: 4px 0 24px; user-select: text }
+.parts { display: grid; grid-template-columns: 150px minmax(0, 560px); gap: 18px 24px; align-items: center } .parts > b { font-weight: 600; align-self: start; padding-top: 4px }
+.parts .w { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center } .parts .w > .row { width: 296px } .parts .box2 { width: var(--panel); background: var(--panel-bg); border: 1px solid var(--line); border-radius: var(--corner); overflow: hidden }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top" id="top"></header>
+  <nav class="rail" id="rail" aria-label="Tools"></nav>
+  <main class="stage" id="stage"></main>
+  <aside class="side" id="side"></aside>
+</div>
+<script type="module">
+/* ---------- the parts: each is made in one place ---------- */
+const I = {
+  move: 'M6 3.5 18.5 12l-5.7 1.2L10.5 19z', outline: 'M5 9.5 11 4.500l8 5-2.500 9.500H7z', detect: 'M4.500 19.500 14 10M17 3.500v4M15 5.500h4M19.500 11v3M18 12.500h3M9.500 4v3M8 5.500h3',
+  brush: 'M12 4.500a7.500 7.500 0 1 0 .01 0M12 9.500a2.500 2.500 0 1 0 .01 0', square: 'M4.500 4.500h15v15h-15zM9.500 9.500h5v5h-5z', erase: 'M4 15.500 13.500 5l6 5.500L10.500 20H7.500zM8.500 10.500l6 5.500M13 20h7',
+  slope: 'M3.500 18.500h5l7-10h5M3.500 21.500h17', smooth: 'M3 15c3 0 3.500-7 7-7s3.500 7 6 7 2.500-2 5-2M3 19.500h18', wall: 'M3.500 5.500h17v13h-17zM3.500 12h17M9 5.500V12M15.500 5.500V12M12 12v6.500', pick: 'M12 7.500a4.500 4.500 0 1 0 .01 0M12 3v4.500M12 16.500V21M3 12h4.500M16.500 12H21',
+  text: 'M5 7V5h14v2M12 5v14M9 19h6', image: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 8.500h.01', paper: 'M6 3.500h8l4 4v13H6zM14 3.500v4h4M9 13h6M9 16.500h6', mask: 'M4 5h16v14H4zM12 8a4 4 0 1 0 .01 0', page: 'M6 3.500h8l4 4v13H6zM12 10v6M9 13h6',
+  eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12M12 9.500a2.500 2.500 0 1 0 .01 0', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', folder: 'M3.500 6h6l2 2.500h9V19h-17z', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', redo: 'm16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3',
+  plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', cube: 'm12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9', down: 'm7 10 5 5 5-5', copy: 'M8.500 8.500h11v11h-11zM15.500 8.500v-4h-11v11h4', bin: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', focus: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M12 9a3 3 0 1 0 .01 0',
+  check: 'm5 12.500 4.500 4.500L19 7.500', send: 'M4 12 20 4.500 15 20l-3.500-6.500z', layers: 'm12 4 9 5-9 5-9-5zM3 14l9 5 9-5', keys: 'M3 7h18v10H3zM7 14h10M7 10.500h.01M12 10.500h.01M17 10.500h.01',
+};
+const h = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) n[k] = v; else if (k === 'html') n.innerHTML = v; else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); } n.append(...kids.flat(9).filter((x) => x != null && x !== false)); return n; };
+const icon = (name, cls = 'i') => { const s = document.createElement('i'); s.innerHTML = `<svg class="${cls === 'i' ? 'i' : 'i ' + cls}" viewBox="0 0 24 24"><path d="${I[name]}"/></svg>`; return s.firstChild; };
+const Button = (label, { kind = '', ic, on, off, tip, press } = {}) => h('button', { class: `b ${kind} ${on ? 'on' : ''}`, title: tip, disabled: off, onclick: press }, ic && icon(ic), label);
+const IconButton = (ic, tip, o = {}) => h('button', { class: `b icon ${o.kind ?? 'plain'} ${o.on ? 'on' : ''}`, title: tip, 'aria-label': tip, disabled: o.off, onclick: o.press }, icon(ic));
+const Row = (label, control) => h('div', { class: 'row' }, h('span', {}, label), control);
+const Num = (label, value, min, max, unit = '') => { const step = max <= 10 ? 0.1 : 1; const r = h('input', { type: 'range', min, max, step, value, 'aria-label': label }); const f = h('input', { class: 'f', value, 'aria-label': `${label}, number` }); r.oninput = () => { f.value = r.value; }; f.onchange = () => { if (/^[\d\s.+*/()-]+$/.test(f.value)) { try { f.value = +(+Function(`return ${f.value}`)()).toFixed(2); r.value = f.value; } catch { f.value = r.value; } } else f.value = r.value; }; return Row(label, h('div', { class: 'num' }, r, h('div', { class: `box ${unit ? 'unit' : ''}` }, f, unit && h('span', { class: 'u' }, unit)))); };
+const Select = (label, ...items) => Row(label, h('select', { class: 'sel', 'aria-label': label }, items.map((x) => h('option', {}, x))));
+const Switch = (label, on) => { const s = h('button', { class: 'sw', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label }); s.onclick = () => s.setAttribute('aria-checked', String(s.getAttribute('aria-checked') !== 'true')); return h('div', { class: 'row', style: 'grid-template-columns:1fr auto' }, h('span', {}, label), s); };
+const Segments = (label, items, at = 0) => { const g = h('div', { class: 'seg', role: 'group', 'aria-label': label }, items.map((x, i) => h('button', { class: i === at ? 'on' : '', title: I[x] ? x : null, onclick: (e) => { g.querySelector('.on').className = ''; e.currentTarget.className = 'on'; } }, I[x] ? icon(x) : x))); return label ? Row(label, g) : g; };
+const Colour = (label, hex, name = hex) => Row(label, h('button', { class: 'f chip' }, h('i', { style: `background:${hex}` }), name));
+const Section = (name, note, open, ...rows) => { const s = h('section', { class: `sec ${open ? '' : 'shut'}` }, h('h3', { onclick: () => s.classList.toggle('shut') }, icon('down'), name, note && h('small', {}, note)), h('div', {}, rows)); return s; };
+const Pair = (...x) => h('div', { style: `display:grid;gap:var(--s2);grid-template-columns:repeat(${x.length},1fr)` }, x);
+const Item = (ic, name, note, o = {}) => { const e = icon('eye', 'eye'); const n = h('div', { class: `li ${o.on ? 'on' : ''} ${o.in ? 'in' : ''}` }, h('button', { class: 'b icon plain', 'aria-label': `Show or hide ${name}`, onclick: (ev) => { ev.stopPropagation(); e.classList.toggle('off'); } }, e), icon(ic), h('span', {}, name), h('small', {}, note)); n.onclick = () => { n.parentNode.querySelectorAll('.li.on').forEach((x) => x.classList.remove('on')); n.classList.add('on'); }; return n; };
+const Menu = (trigger, items, right) => { const pop = h('div', { class: `pop ${right ? 'right' : ''}`, hidden: true }, items); const m = h('div', { class: 'menu' }, trigger, pop); trigger.onclick = (e) => { e.stopPropagation(); const was = pop.hidden; document.querySelectorAll('.pop').forEach((p) => { p.hidden = true; }); pop.hidden = !was; }; return m; };
+document.addEventListener('click', () => document.querySelectorAll('.pop').forEach((p) => { p.hidden = true; }));
+const Entry = (label, key, press) => h('button', { class: 'b plain', onclick: press }, label, key && h('kbd', {}, key));
+
+/* ---------- the tools: only what is in them ---------- */
+const LOGO = {
+  handouts: '<path class="g" d="m8.500 13.500 21-5 6 25-21 5z"/><path class="l" d="M17 11h22v18L29 39H17z"/><path class="a" d="M39 29 29 39V31a2 2 0 0 1 2-2z"/>',
+  diorama: '<path class="g" d="m24 23.500 18 8.500-18 8.500L6 32z"/><path class="l" d="m24 15.500 14 6.750L24 29l-14-6.750z"/><path class="a" d="m24 7.500 10 4.750L24 17l-10-4.750z"/>',
+  terrain: '<path class="g" d="M5 38c9 0 9-26 16-26s7 26 16 26z"/><path class="l" d="M17 38c7 0 8-15 14-15s6 15 13 15z"/><circle class="a" cx="36" cy="13" r="5"/>',
+};
+const drawing = (inside) => `<div class="map"><svg viewBox="0 0 100 140">${inside}</svg></div>`;
+const TOOLS = {
+  handouts: {
+    name: 'Handouts', about: 'Letters, notices and scrolls', project: 'Letters from Aldermere', main: 'Export', more: ['Export as PNG…', 'Export every page'],
+    tools: [['move', 'Move (V)'], ['mask', 'Mask brush (B)'], '-', ['page', 'New handout (N)'], ['text', 'Text (T)'], ['image', 'Image'], ['paper', 'Paper and wear']],
+    hint: 'Drag to move. Double-click text to edit it.', views: ['Fit'],
+    title: ['text', 'A Letter from Aldermere', 'Title'],
+    sections: () => [
+      Section('Text', '', true, Select('Font', 'IM Fell English', 'Cinzel'), Num('Size', 46, 6, 200, 'px'), Colour('Colour', '#3a2a15'), Segments('Align', ['Left', 'Centre', 'Right'], 1), Num('Spacing', 2, -10, 40, 'px')),
+      Section('Look', '', true, Select('Blend', 'Normal', 'Multiply', 'Overlay'), Num('Opacity', 100, 0, 100, '%'), Num('Fill', 100, 0, 100, '%')),
+      Section('Shadow', 'On', true, Num('Distance', 12, 0, 60, 'px'), Num('Softness', 10, 0, 60, 'px'), Colour('Colour', '#2a1c0c')),
+      Section('Glow', 'Off', false, Num('Size', 12, 0, 60, 'px')), Section('Placement', '', false, Num('X', 82, 0, 900, 'px'), Num('Y', 84, 0, 900, 'px'))],
+    list: ['Layers', [['text', 'Ser Aldric', 'Signature'], ['text', 'A Letter from Aldermere', 'Title', { on: 1 }], ['text', 'My lord,', 'Body'], ['paper', 'Parchment', 'Paper']]],
+    stage: '<article class="page"><h1>A Letter from Aldermere</h1><p>My lord,</p><p>The gate was open when we arrived, and the hall beyond it empty of living men. Whatever passed through Aldermere did so without haste, and took only what it came for.</p><p>I await your instruction.</p><p style="text-align:right">Ser Aldric</p></article>',
+  },
+  diorama: {
+    name: 'Diorama', about: 'Cut a map into stacked layers', project: 'Fleetbreaker Castle', main: 'Export', more: ['Export all layers', 'Export this layer', 'Upload and copy the stack', 'Save as 3D model'],
+    tools: [['move', 'Select (V)'], ['outline', 'Draw a shape (P)'], ['detect', 'Detect a region (D)']],
+    hint: 'Drag a point to move it. Click a line to add one.', views: ['Fit', '3D'],
+    title: ['layers', 'Main tower', '24 points'],
+    sections: () => [
+      Section('Height', '1 = 1 in TTS', true, Num('Height', 1.2, 0, 10), Select('Sits on', 'Fortress', 'The ground'), Num('Gap', 0, 0, 10)),
+      Section('Sides', '', true, Segments('Made of', ['Rock', 'Blocks', 'Plain'], 1), Colour('Colour', '#77756f', 'Automatic'), Num('Border', 6, 0, 32, 'px')),
+      Section('Holes', '1', false, Pair(Button('Draw hole'), Button('Cut another out'))), Section('Terraces', '', false, Num('Steps', 4, 1, 12)), Section('Shadows', 'On', false, Num('Length', 90, 0, 300, 'px'))],
+    list: ['Layers', [['layers', 'Round towers', '3.4'], ['folder', 'Castle', '3'], ['layers', 'Roof', '2.6', { in: 1 }], ['layers', 'Main tower', '1.2', { in: 1, on: 1 }], ['layers', 'Fortress', '0.8', { in: 1 }], ['layers', 'Island', '0.4'], ['image', 'Map', '3600 × 5040']]],
+    stage: drawing('<path d="M40 22h19v26H40z" fill="#9d86ee55" stroke="#111" stroke-width=".9"/><path d="M40 22h19v26H40z" fill="none" stroke="#d9ceff" stroke-width=".4"/>' + [[40, 22], [59, 22], [59, 48], [40, 48]].map(([x, y]) => `<rect x="${x - 0.8}" y="${y - 0.8}" width="1.600" height="1.600" fill="#fff" stroke="#111" stroke-width=".25"/>`).join('')),
+  },
+  terrain: {
+    name: 'Terrain', about: 'Raise a map into 3D', project: 'Fleetbreaker Castle', main: 'Send to TTS', more: ['Send to TTS', 'Save as 3D model', 'Check the model'],
+    tools: [['move', 'Edit outlines (V)'], ['outline', 'Outline and fill (P)'], ['detect', 'Detect and fill (D)'], '-', ['brush', 'Round brush (B)'], ['square', 'Square brush (S)'], ['erase', 'Eraser (X)'], '-', ['slope', 'Slope (R)'], ['smooth', 'Smooth (E)'], ['wall', 'Change sides (C)'], ['pick', 'Pick a height (I)']],
+    hint: 'Drag a point. It snaps to the nearest ledge.', views: ['Fit', 'Tilt'],
+    title: ['outline', 'Main tower', '4 points'],
+    sections: () => [
+      Section('Height', '1 = 1 in TTS', true, Num('Height', 6, 0, 10), Num('Slope', 0, 0, 200, 'px'), Num('Step in', 0, 0, 60, 'px')),
+      Section('Top', '', true, Select('Shape', 'Hip roof', 'Flat', 'Ramp', 'Stairs', 'Gable roof'), Num('Rise', 1.4, 0, 10), Switch('Battlements', true)),
+      Section('Sides', '', true, Segments('Made of', ['Rock', 'Blocks', 'Plain'], 1), Colour('Colour', '#77756f', 'Automatic')),
+      Section('Snapping', 'Nearest ledge', false, Select('Snap to', 'Nearest ledge or line')), Section('Light', 'On', false, Num('Angle', 120, 0, 360, '°')), Section('Variables', '2', false, Num('Wall', 3.4, 0, 10), Num('Tower', 6, 0, 10))],
+    list: ['Outlines and paint', [['brush', 'Paint', 'rocks'], ['outline', 'Round towers', '7'], ['outline', 'Main tower', '6', { on: 1 }], ['outline', 'Walls', '3.4'], ['brush', 'Paint', 'hills'], ['outline', 'Island', '1'], ['image', 'Map', '3600 × 5040']]],
+    stage: drawing('<path d="M40 22h19v26H40z" fill="none" stroke="#111" stroke-width=".9"/><path d="M40 22h19v26H40z" fill="none" stroke="#c4e6b6" stroke-width=".4"/>' + [[40, 22], [59, 22], [59, 48], [40, 48]].map(([x, y]) => `<rect x="${x - 0.8}" y="${y - 0.8}" width="1.600" height="1.600" fill="#fff" stroke="#111" stroke-width=".25"/>`).join('')),
+  },
+};
+
+/* ---------- the frame: written once ---------- */
+const $ = (id) => document.getElementById(id); let sheet = false; let picked = {};
+const logo = (id) => h('span', { 'data-tool': id, html: `<svg class="logo" viewBox="0 0 48 48" style="display:block">${LOGO[id]}</svg>` });
+function show(id) {
+  document.documentElement.dataset.tool = id; const t = TOOLS[id];
+  $('top').replaceChildren(
+    Menu(h('button', { class: 'b plain app-b', title: 'Switch tool' }, logo(id), t.name, icon('down')), Object.entries(TOOLS).map(([k, v]) => h('button', { class: `b plain app-b ${k === id ? 'on' : ''}`, onclick: () => show(k) }, logo(k), h('strong', {}, v.name, h('em', {}, v.about))))),
+    Menu(Button('File', { kind: 'plain' }), [Entry('New project', 'Ctrl+N'), Entry('Open…', 'Ctrl+O'), Entry('Replace the map…'), h('hr'), Entry('Save a copy…', 'Ctrl+Shift+S'), Entry('Show in folder'), h('hr'), Entry('Keyboard shortcuts', '?')]),
+    IconButton('undo', 'Undo (Ctrl+Z)'), IconButton('redo', 'Redo (Ctrl+Shift+Z)', { off: true }),
+    h('b', { style: 'font-weight:600;margin-left:var(--s3)' }, t.project), h('span', { class: 'saved', title: 'D:\\Maps\\Fleetbreaker Castle' }, icon('check'), 'Saved'),
+    h('span', { class: 'push' }), Button(sheet ? 'Back to the tools' : 'All the parts', { ic: 'layers', press: () => { sheet = !sheet; show(id); } }),
+    Menu(Button(t.main, { kind: 'main', ic: 'send' }), t.more.map((x) => Entry(x)), true));
+  const at = picked[id] ?? 0;
+  $('rail').replaceChildren(...t.tools.map((x, i) => x === '-' ? h('hr') : IconButton(x[0], x[1], { on: i === at, press: () => { picked[id] = i; show(id); } })));
+  $('stage').innerHTML = t.stage;
+  $('stage').append(h('div', { class: 'foot' }, h('div', { class: 'bar hint' }, t.hint), h('div', { class: 'bar' }, IconButton('minus', 'Zoom out'), h('span', { style: 'min-width:42px;text-align:center' }, '17%'), IconButton('plus', 'Zoom in'), IconButton('fit', 'Fit (0)'), t.views[1] && IconButton('cube', t.views[1]))));
+  $('side').replaceChildren(
+    h('div', { class: 'title' }, icon(t.title[0]), h('div', {}, h('b', {}, t.title[1]), h('small', {}, t.title[2])), h('div', { class: 'push' }, IconButton('focus', 'Show only this (I)'), IconButton('copy', 'Duplicate (Ctrl+D)'), IconButton('bin', 'Delete'))),
+    h('div', { class: 'scroll' }, t.sections()),
+    h('div', { class: 'list' }, h('header', {}, t.list[0], h('span', { class: 'push' }), IconButton('folder', 'New group (Ctrl+G)')), h('div', { class: 'scroll' }, t.list[1].map((x) => Item(...x)))));
+  if (sheet) $('stage').append(parts());
+}
+function parts() {
+  const set = (name, unit = 'px') => (e) => document.documentElement.style.setProperty(name, e.target.value + unit);
+  const live = (label, name, v, min, max) => Row(label, h('input', { type: 'range', value: parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || v, min, max, style: 'width:100%', oninput: set(name) }));
+  const line = (name, ...x) => [h('b', {}, name), h('div', { class: 'w' }, x)];
+  return h('div', { class: 'sheet' }, h('h2', {}, 'Every part, once'), h('p', {}, 'All tools are built from these. Move the sliders and look at the panel on the right: one value changes, and everything follows.'),
+    h('div', { class: 'parts' },
+      line('Try it', live('Row height', '--row', 28, 22, 40), live('Corners', '--corner', 6, 0, 14), live('Text', '--text', 13, 11, 17)),
+      line('Button', Button('Export', { kind: 'main' }), Button('Duplicate'), Button('Cancel', { kind: 'plain' }), Button('Delete', { kind: 'danger' }), Button('Off', { off: true })),
+      line('Icon button', IconButton('brush', 'Brush'), IconButton('brush', 'Chosen', { on: true }), IconButton('brush', 'Off', { off: true })),
+      line('Number', Num('Height', 6, 0, 10), h('small', { style: 'color:var(--quiet)' }, 'Works out sums: try 3.7-3.4')),
+      line('Choice', Select('Shape', 'Hip roof', 'Flat'), Segments('Made of', ['Rock', 'Blocks', 'Plain'], 0)),
+      line('Switch', Switch('Battlements', true), Switch('Shadows', false)),
+      line('Colour', Colour('Colour', '#77756f', 'Automatic')),
+      line('Section', h('div', { class: 'box2' }, Section('Open', 'note', true, Num('Size', 40, 1, 200, 'px')), Section('Closed', 'Off', false, Num('Size', 40, 1, 200, 'px')))),
+      line('List', h('div', { class: 'box2' }, Item('layers', 'Main tower', '1.2', { on: 1 }), Item('folder', 'A group', '3'), Item('layers', 'Inside it', '0.8', { in: 1 })))));
+}
+show(location.hash.slice(1) in TOOLS ? location.hash.slice(1) : 'terrain');
+</script>
+</body>
+</html>
