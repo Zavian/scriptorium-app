@@ -1,0 +1,20 @@
+# Builds the app and puts it under Releases, for every tag like v0.1.0.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked -p scriptorium-core
+      - run: cargo build --release --locked -p scriptorium
+      - run: gh release create "$env:GITHUB_REF_NAME" target/release/scriptorium.exe --verify-tag --title "Scriptorium $env:GITHUB_REF_NAME" --notes "Download scriptorium.exe and open it. There is nothing to install."
+        env:
+          GH_TOKEN: ${{ github.token }}

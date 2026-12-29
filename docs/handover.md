@@ -28,6 +28,12 @@ Written on 29 December 2026, to carry on from on another PC. The code says what 
 
 Work and settings are not in git. Save a project to a file and open it there, and type the zaes.dev key again (the cog).
 
+## A new version
+
+Raise `version` in `Cargo.toml`, commit, and push a tag with the same number (`git tag v0.2.0`, `git push origin v0.2.0`). `.github/workflows/release.yml` builds the app on GitHub and puts it under Releases, where the README's download link finds the latest.
+
+To only use the app on another PC, download it there. Nothing has to be built.
+
 ## Tests
 
 `cargo test --workspace` for the Rust side. The rest drive the screens in Chrome, against the same core on a port:

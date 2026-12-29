@@ -17,6 +17,12 @@
   </tr>
 </table>
 
+## Download
+
+**[Download scriptorium.exe](https://github.com/Zavian/scriptorium-app/releases/latest/download/scriptorium.exe)** and open it. There is nothing to install, on Windows 10 or 11.
+
+Windows may warn you the first time, because the app is not signed: choose "More info", then "Run anyway". GitHub builds the file from the code you see here.
+
 ## Terrain
 
 <img src="docs/images/terrain.jpg" alt="A castle raised out of a flat battlemap, with battlements, roofs and stone walls">
