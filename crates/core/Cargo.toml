@@ -13,4 +13,5 @@ regex = "1"
 rust-embed = "8"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
+sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["native-tls"] }

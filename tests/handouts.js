@@ -277,6 +277,12 @@ try {
       if (to === '/api/tts/pages') { asked.push(JSON.parse(options.body)); return say(200, { ok: true, heard: true, replaced: false }); }
       return real(url, options); };`);
   await click('#tool-send');
+  await shot('handouts-send-menu.png');
+  await run(`window.choose = (id) => document.querySelector('[data-item=' + id + ']').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); choose('send-zaes');`);
+  check('zaes.dev without a key asks for the key first', await until(`$('#zaes-key')`) && await run(`return asked.length === 0;`));
+  await key('Escape', 27);
+  await click('#tool-send');
+  await run(`choose('send-here');`);
   const alone = await until(`$('#tool-send').dataset.status === 'done'`) && await run(`return { page: asked.at(-1).pages, project: asked.at(-1).project, said: $('#status-line').textContent };`);
   check('Send to TTS sends the page you are on as a file, and says only you see it', alone?.page?.length === 1 && /^[\w. -]+\.png$/.test(alone.page[0].file) && Math.abs(alone.page[0].wide - 816 / 1056) < 0.001 && /Only you see it/.test(alone.said), alone);
   await click('#tool-export');
@@ -294,8 +300,9 @@ try {
   const up = await until(`!$('#export-copy').hidden`) && await run(`return { asked: asked.filter((one) => typeof one === 'string'), copy: $('#export-copy').innerText.trim() };`);
   check('Upload puts up every ticked page, each at a place of its own', up?.asked.length === 2 && new Set(up.asked).size === 2 && up.asked.every((one) => /-handouts&/.test(one)) && up.copy === 'Copy 2 links', up);
   await click('#export-send');
+  await run(`choose('send-zaes');`);
   const both = await until(`$('#export-send').dataset.status === 'done'`) && await run(`return { pages: asked.at(-1).pages, uploads: asked.filter((one) => typeof one === 'string').length, said: $('#export-say').textContent };`);
-  check('with a key TTS gets links, nothing is uploaded twice, and it says players see them', both?.pages.length === 2 && both.pages.every((one) => one.url.startsWith('https://')) && both.uploads === 2 && /Your players see them too/.test(both.said), both);
+  check('by zaes.dev TTS gets links, nothing is uploaded twice, and it says players see them', both?.pages.length === 2 && both.pages.every((one) => one.url.startsWith('https://')) && both.uploads === 2 && /your players see them too/.test(both.said), both);
   await shot('handouts-export-send.png');
   await key('Escape', 27);
   await run(`window.fetch = window.realFetch; for (const one of Object.keys(localStorage)) if (/zaes/.test(one)) localStorage.removeItem(one);`);

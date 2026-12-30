@@ -97,6 +97,18 @@ export async function launchHeadless({
     { stdio: 'ignore' },
   );
 
+  const page = await connectTo(port, match);
+  return {
+    ...page,
+    close({ keepOpen = false } = {}) {
+      page.leave();
+      if (!keepOpen) chrome.kill();
+    },
+  };
+}
+
+/** A session with a browser that is open already. `leave` ends the session and not the browser. */
+export async function connectTo(port, match = '') {
   const target = await waitForTarget(port, match);
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -131,12 +143,7 @@ export async function launchHeadless({
     return Buffer.from(shot.data, 'base64');
   }
 
-  function close({ keepOpen = false } = {}) {
-    socket.close();
-    if (!keepOpen) chrome.kill();
-  }
-
-  return { send, evaluate, screenshot, close };
+  return { send, evaluate, screenshot, leave: () => socket.close() };
 }
 
 function createSession(socket) {
@@ -150,7 +157,12 @@ function createSession(socket) {
     if (message.error) entry.reject(new Error(message.error.message));
     else entry.resolve(message.result);
   });
+  socket.addEventListener('close', () => {
+    for (const { reject } of pending.values()) reject(new Error('The page went away'));
+    pending.clear();
+  });
   return function send(method, params = {}) {
+    if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error('The page went away'));
     nextId += 1;
     const id = nextId;
     return new Promise((resolve, reject) => {

@@ -412,6 +412,18 @@ a.button.is-main:hover {
   padding-inline: 0.6rem;
 }
 
+/* Each as wide as its words. */
+.row.is-loose {
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.row.is-loose > .button {
+  flex: 1 1 auto;
+  padding-inline: 1.5rem;
+  white-space: nowrap;
+}
+
 /* --- the top of the window --------------------------------------------------------- */
 
 .window-bar {
@@ -615,6 +627,33 @@ a.button.is-main:hover {
 .tool .drawn {
   width: 3.15rem;
   height: 3.15rem;
+}
+
+.tool-row {
+  position: relative;
+}
+
+/* Beside the bar, so the bar itself stays in the middle. */
+.tool-row > .round-button {
+  position: absolute;
+  left: calc(100% + 0.6rem);
+  bottom: 0;
+}
+
+.tool-bar.is-moving .tool {
+  cursor: grabbing;
+  transition: translate 0.14s ease-out;
+}
+
+.tool-bar.is-moving .tool.is-held {
+  z-index: 1;
+  background: var(--tile-up);
+  color: var(--ink);
+  transition: none;
+}
+
+.tool-bar.is-moving .tool-key {
+  visibility: hidden;
 }
 
 .tool-key {
@@ -1184,6 +1223,53 @@ textarea.box {
   color: var(--dim);
 }
 
+.bindings {
+  display: grid;
+  gap: 0.3rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.bindings h3 {
+  margin-top: 0.8rem;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.binding {
+  display: grid;
+  grid-template-columns: 1.6rem 3rem minmax(0, 1fr) 13rem auto;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.binding kbd {
+  color: var(--dim);
+  font: inherit;
+  font-weight: 700;
+}
+
+.binding .drawn {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+.binding-key {
+  padding: 0.6rem 0.9rem;
+  border-radius: 1.2rem;
+  background: var(--tile);
+  font-weight: 700;
+}
+
+.binding-key:hover {
+  background: var(--tile-up);
+}
+
+.binding-key.is-waiting {
+  background: var(--hi);
+  color: var(--on);
+}
+
 /* --- the tool switcher ---------------------------------------------------------------------------- */
 
 .switcher {
@@ -1719,4 +1805,98 @@ textarea.box {
 .press-tick {
   width: 1.4rem;
   text-align: center;
+}
+
+/* --- about the app itself -------------------------------------------------------------- */
+
+.notices {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--gap) + var(--bar) + 0.9rem);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: calc(100vw - 4rem);
+  translate: -50% 0;
+}
+
+.notice {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.7rem 0.7rem 0.7rem 2rem;
+  border-radius: 3rem;
+  font-weight: 700;
+}
+
+.notice .button {
+  flex: none;
+}
+
+.menu-button {
+  position: relative;
+}
+
+.has-update .menu-button::after,
+.has-update #start-news .line-icon {
+  color: var(--hi);
+}
+
+.has-update .menu-button::after {
+  content: '';
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--hi);
+}
+
+/* In line with what is under it. */
+.modal > .window-head {
+  padding-inline: 0;
+}
+
+.news-foot > .button {
+  flex: none;
+}
+
+.news-list {
+  display: grid;
+  gap: 2.4rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 1rem;
+}
+
+.news {
+  display: grid;
+  gap: 0.6rem;
+  line-height: 1.45;
+}
+
+.news-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.news-head h3 {
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.news ul {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding-left: 1.8rem;
+}
+
+.place-path {
+  overflow-wrap: anywhere;
+  font-size: 1.7rem;
 }

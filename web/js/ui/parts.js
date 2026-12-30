@@ -8,6 +8,7 @@
  * replaced under the hand that is dragging it.
  */
 
+import { onBindings } from './bindings.js';
 import { drawn, lineIcon } from './drawn.js';
 import { el } from './dom.js';
 import { numberBox } from './number-box.js';
@@ -15,8 +16,10 @@ import './tooltip.js';
 import './window-bar.js';
 
 /** What keeps a page's parts up to date: hand `watch` to them, call `update` after a change. */
+/** Also runs when a key or the place of a tool changes, so whatever names one says the new one. */
 export function createSync() {
   const all = new Set();
+  onBindings(() => all.forEach((run) => run()));
   return {
     watch(fn, node = null) {
       const run = () => fn();
@@ -250,16 +253,17 @@ export function tabs({ items, first = items[0][0], onShow = () => {} }) {
 
 /**
  * A window over everything. Keys stay in it; Escape and a press beside it close it, unless
- * `canClose` says it is busy.
+ * `canClose` says it is busy. `keys` gets to see every key first.
  * @returns {{element: HTMLElement, close: () => void}}
  */
-export function modal({ id, label, width, class: extra = '', canClose = () => true, onClose = () => {}, inside = [] }) {
+export function modal({ id, label, width, class: extra = '', canClose = () => true, onClose = () => {}, keys = () => {}, inside = [] }) {
   const back = document.activeElement;
   const window_ = el('div', { class: `modal ${extra}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabindex: -1, style: width ? { width: `min(${width}, 100%)` } : {} }, inside);
   const veil = el('div', { class: 'modal-veil', id, on: { pointerdown: (event) => event.target === veil && close(), keydown: (event) => event.stopPropagation() } }, window_);
   /** The page behind it hears no keys at all. The one on top is the one Escape closes. */
   const onKey = (event) => {
     if ([...document.querySelectorAll('.modal-veil')].at(-1) !== veil) return;
+    keys(event);
     if (event.key === 'Escape') close();
     else if (veil.contains(event.target)) return;
     event.stopPropagation();
@@ -278,4 +282,88 @@ export function modal({ id, label, width, class: extra = '', canClose = () => tr
   document.body.append(veil);
   window_.focus();
   return { element: window_, veil, close };
+}
+
+/** The top of a window: its name, a line about it and what is at the right. */
+export const windowHead = (title, about, ...actions) => el('div', { class: 'head window-head' }, el('div', { class: 'head-text' }, el('h2', { class: 'title', text: title }), about && note(about)), actions);
+
+/**
+ * A window with two sizes: large in the middle of the screen, or small beside the card, where
+ * the picture can be seen and worked on. Which one it was is remembered.
+ * @param {HTMLElement} options.host Where the small one goes.
+ * @param {HTMLElement} options.content Has `is-large` while it is in the large one.
+ */
+export function sizedWindow({ id, title, about, host, width, content, keys = () => {}, onClose = () => {} }) {
+  const kept = `scriptorium.small.${id}`;
+  let small = false;
+  try {
+    small = localStorage.getItem(kept) === '1';
+  } catch { /* then it opens large */ }
+  let shown = null;
+  let back = null;
+
+  function show() {
+    const size = roundButton({ id: `${id}-size`, line: small ? 'larger' : 'minus', label: small ? 'Make it large' : 'Make it small', title: small ? 'Large, in the middle' : 'Small, beside the map', onClick: resize });
+    content.classList.toggle('is-large', !small);
+    if (small) {
+      const element = box({ place: 'beside', id, title, about, actions: [size], onClose: close, inside: [content] });
+      element.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape') close();
+      });
+      host.append(element);
+      shown = { element, remove: () => element.remove() };
+    } else {
+      const large = modal({ id: `${id}-veil`, label: title, width, keys, onClose: () => shown && gone(), inside: [windowHead(title, about, size, roundButton({ line: 'close', label: 'Close', onClick: () => close() })), body(content)] });
+      large.element.id = id;
+      shown = { element: large.element, remove: large.close };
+    }
+  }
+  function gone() {
+    shown = null;
+    back?.focus?.();
+    onClose();
+  }
+  /** Takes it off the screen without that counting as closing it. */
+  function take() {
+    const { remove } = shown;
+    shown = null;
+    remove();
+  }
+  function resize() {
+    take();
+    small = !small;
+    try {
+      localStorage.setItem(kept, small ? '1' : '0');
+    } catch { /* it opens the other way next time */ }
+    show();
+    shown.element.querySelector(`#${id}-size`).focus();
+  }
+  function close() {
+    if (!shown) return;
+    take();
+    gone();
+  }
+  return {
+    open() {
+      if (shown) return;
+      back = document.activeElement;
+      show();
+    },
+    close,
+    get isOpen() { return shown !== null; },
+  };
+}
+
+/** A line at the top of the window about the app itself. It stays until it is closed. */
+export function notice({ id, text, action, onAction, onClose = () => {} }) {
+  const close = () => {
+    node.remove();
+    onClose();
+  };
+  const node = el('div', { class: 'floating notice', id, role: 'status' }, el('span', { text }),
+    action && button({ text: action, main: true, onClick: () => { close(); onAction(); } }), roundButton({ line: 'close', label: 'Close', onClick: close }));
+  let list = document.querySelector('.notices');
+  if (!list) document.body.append(list = el('div', { class: 'notices' }));
+  list.append(node);
 }

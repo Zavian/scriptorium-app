@@ -54,6 +54,7 @@
  * the right answer from where this row sits without being told.
  */
 
+import { withKey } from '../../ui/bindings.js';
 import { el, render } from '../../ui/dom.js';
 import { lineIcon } from '../../ui/drawn.js';
 import { displayOrder } from '../../model/layer-groups.js';
@@ -313,7 +314,7 @@ export function createShapesPanel({
         on: { click: (event) => clickRow(shape.id, event) },
       },
       thumbOf(shape, selected),
-      el('button', { type: 'button', class: `row-button layer-eye${shape.hidden ? '' : ' is-on'}`, title: shape.hidden ? 'Hidden here, and still exported (H)' : 'Hide it while you draw underneath. It is still exported (H)', 'aria-label': shape.hidden ? 'Show' : 'Hide', on: { click: (event) => {
+      el('button', { type: 'button', class: `row-button layer-eye${shape.hidden ? '' : ' is-on'}`, title: withKey(shape.hidden ? 'Hidden here, and still exported' : 'Hide it while you draw underneath. It is still exported', 'hide'), 'aria-label': shape.hidden ? 'Show' : 'Hide', on: { click: (event) => {
         event.stopPropagation();
         store.updateShape(shape.id, { hidden: !shape.hidden }, shape.hidden ? 'show layer' : 'hide layer');
       } } }, lineIcon(shape.hidden ? 'hidden' : 'eye')),

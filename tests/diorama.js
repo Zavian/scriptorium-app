@@ -59,7 +59,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
 
 const APP_URL = process.env.DIORAMA_URL ?? 'http://127.0.0.1:5180/diorama.html';
-/** The server under test. Run one with SCRIPTORIUM_NO_OPEN=1, or section 30 opens five folder windows. */
+/** The server under test. It never opens a folder window. */
 const ORIGIN = new URL(APP_URL).origin;
 /**
  * `?fresh=1` is not optional here.

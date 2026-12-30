@@ -40,11 +40,12 @@ const plain = (text) => /^\s*[+-]?(\d+[.,]?\d*|[.,]\d+)\s*$/.test(text);
 
 /**
  * @param {Object} options
+ * @param {function(): boolean} [options.plus] Whether it shows a plus in front, for a difference.
  * @param {boolean} [options.live] A plain number counts while it is typed. A sum always
  *   waits for Enter or leaving the box, or half of it would be used on the way.
  */
-export function numberBox({ read, write, min, max, step = 1, live = false, focus = () => {}, ...props }) {
-  const text = () => String(Number(read().toFixed(step < 1 ? 2 : 0)));
+export function numberBox({ read, write, min, max, step = 1, live = false, plus = () => false, focus = () => {}, ...props }) {
+  const text = () => `${plus() && read() >= 0 ? '+' : ''}${Number(read().toFixed(step < 1 ? 2 : 0))}`;
   const put = (value) => {
     const fitted = Math.min(max, Math.max(min, value));
     if (fitted !== read()) write(fitted);

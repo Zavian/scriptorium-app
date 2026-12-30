@@ -18,7 +18,7 @@ export function createMapBox({ host, view, getSource, onSide, onLight, onFit, is
   const node = el('aside', { class: 'floating map-box', 'aria-label': 'The whole map' }, map, side, light,
     el('div', { class: 'between' },
       roundButton({ line: 'minus', id: 'view-out', label: 'Zoom out', onClick: () => zoom(1.35) }),
-      roundButton({ line: 'fit', id: 'view-top', label: 'Show the whole map', title: 'Show the whole map from above (Home). T tilts it.', onClick: onFit }),
+      roundButton({ line: 'fit', id: 'view-top', label: 'Show the whole map', title: 'Show the whole map from above (Home)', onClick: onFit }),
       roundButton({ line: 'plus', id: 'view-in', label: 'Zoom in', onClick: () => zoom(1 / 1.35) })));
   watch(() => {
     side.classList.toggle('is-on', isSideOpen());

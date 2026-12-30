@@ -6,18 +6,20 @@
 //! `Door` is that app's side: a port on this PC only, picked anew each time. A website can knock
 //! on a local port too, so the first line has to be a key that is written to the app's own data
 //! folder and nowhere else. What is asked for is done by the open Handouts page
-//! (web/js/handouts/claude.js), with the same actions as its buttons.
+//! (web/js/handouts/claude.js), with the same actions as its buttons. Looking along in all the
+//! tools is look.rs.
 
+use crate::look;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::WebviewWindow;
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 const TOOLS: &str = include_str!("claude-tools.json");
 const HANDOUTS: &str = "/editor.html";
@@ -47,11 +49,13 @@ fn has_to_move(path: &str, tool: &str) -> Result<bool, &'static str> {
 pub struct Door {
     waiting: Mutex<HashMap<u64, Sender<Value>>>,
     asked: AtomicU64,
+    /// Whether the user lets Claude look along.
+    pub looking: AtomicBool,
 }
 
 impl Door {
     /// Opens the door and answers until the app closes.
-    pub fn open(self: Arc<Self>, window: WebviewWindow, data: &Path) -> std::io::Result<()> {
+    pub fn open(self: Arc<Self>, app: AppHandle, data: &Path) -> std::io::Result<()> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -61,15 +65,15 @@ impl Door {
         std::fs::write(file, json!({ "port": listener.local_addr()?.port(), "key": key }).to_string())?;
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (door, window, key) = (self.clone(), window.clone(), key.clone());
-                std::thread::spawn(move || door.answer(stream, &window, &key));
+                let (door, app, key) = (self.clone(), app.clone(), key.clone());
+                std::thread::spawn(move || door.answer(stream, &app, &key));
             }
         });
         Ok(())
     }
 
     /// One request: the key, then what is wanted. Without the key there is no answer at all.
-    fn answer(&self, mut stream: TcpStream, window: &WebviewWindow, key: &str) {
+    fn answer(&self, mut stream: TcpStream, app: &AppHandle, key: &str) {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
         let Ok(reading) = stream.try_clone() else { return };
         let mut reader = BufReader::new(reading.take(MAX_REQUEST));
@@ -82,11 +86,19 @@ impl Door {
             return;
         }
         let Ok(wanted) = serde_json::from_str::<Value>(&line) else { return };
-        let answer = self.run(window, wanted["tool"].as_str().unwrap_or_default(), &wanted["arguments"]).unwrap_or_else(|error| json!({ "error": error }));
+        // Looked up each time: it is another one after the work has moved to another folder.
+        let window = app.get_webview_window("main").ok_or_else(|| CLOSED.to_string());
+        let answer = window.and_then(|window| self.run(&window, wanted["tool"].as_str().unwrap_or_default(), &wanted["arguments"])).unwrap_or_else(|error| json!({ "error": error }));
         let _ = stream.write_all(format!("{answer}\n").as_bytes());
     }
 
     fn run(&self, window: &WebviewWindow, tool: &str, wanted: &Value) -> Result<Value, String> {
+        if look::is_ours(tool) {
+            if !self.looking.load(Ordering::SeqCst) {
+                return Err(look::OFF.into());
+            }
+            return look::run(window, tool, wanted).map(|done| json!({ "ok": done }));
+        }
         let url = window.url().map_err(|error| error.to_string())?;
         if has_to_move(url.path(), tool)? {
             window.eval(format!("location.href = '{HANDOUTS}'")).map_err(|error| error.to_string())?;
@@ -158,7 +170,7 @@ fn reply(message: &Value, call: impl Fn(&str, &Value) -> Result<Value, String>) 
             "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "scriptorium", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Makes tabletop RPG handouts in the Scriptorium app that is open on this PC. Start with look_at_project, and check pages with see_page before calling them done.",
+            "instructions": "Works with the Scriptorium app that is open on this PC. For making handouts, start with look_at_project, and check pages with see_page before calling them done. When the user wants to show something in any tool of the app, or is working on the app itself, start with look_at_app.",
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": serde_json::from_str::<Value>(TOOLS).expect("claude-tools.json is checked by a test") }),

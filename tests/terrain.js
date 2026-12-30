@@ -598,12 +598,12 @@ try {
     check('changing it there moves every one of them, the roof on top too', near(await heightAt(200, 200), 6) && near(await heightAt(410, 200), 6) && near((await heightAt(500, 200)) - roofTop, 2), [await heightAt(200, 200), await heightAt(410, 200), await heightAt(500, 200), roofTop]);
     await press('z', CTRL);
     check('one Ctrl+Z puts the outlines and the variable back', near(await heightAt(200, 200), 4) && (await run('return T.actions.variables()[0].value;')) === 4 && (await run(`return document.querySelector('.variable-row input[inputmode]').value;`)) === '4');
-    await run(`document.querySelector('#variable-popover .round-button').click();`);
+    await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
     await press('v');
     await click([200, 200]);
     await change({ height: 3 });
     check('moving the slider by hand unlinks just that outline', (await chosen()).links === '' && (await run('return T.actions.usesOf(T.actions.variables()[0].id);')) === 2, await chosen());
-    await valueIs(5);
+    await run('T.actions.setVariable(T.actions.variables()[0].id, { value: 5 });');
     check('and it stays put when the variable changes', near(await heightAt(200, 200), 3) && near(await heightAt(410, 200), 5));
     const step = await run(`T.actions.link('height', T.actions.variables()[0].id); const id = T.actions.addVariable(); T.actions.setVariable(id, { name: 'castle TOWER', value: 1 }); T.actions.link('inward', id); T.actions.setVariable(id, { value: 0.5 }); const a = T.actions.selectedArea(); return { names: T.actions.variables().map((v) => v.name).join(), links: Object.keys(a.links).sort().join(), inward: a.inward / (T.source.width / T.state.model.width), high: a.height };`);
     check('an outline can use several, two never share a name, and Step in follows too', step.names === 'Castle tower,castle TOWER 2' && step.links === 'height,inward' && near(step.inward, 0.5) && step.high === 5, step);
@@ -661,6 +661,52 @@ try {
     check('and once all of it is rubbed off nothing is saved of it', kept === 0, kept);
     for (let i = 0; i < 40 && !near((await sum()) / flat5k, 1, 1e-6); i += 1) await press('z', CTRL);
     check('undo takes all of it back', near((await sum()) / flat5k, 1, 1e-6));
+  }
+
+  section('5l2. variables on other variables, and their window');
+  {
+    const flat = await sum();
+    const names = () => run(`return T.actions.variables().map((v) => v.name + '=' + v.value + (v.from ? '(' + v.from.offset + ')' : '')).join();`);
+    await run(`T.field.clear(); for (const x of [100, 400]) T.field.addArea({ rings: [[{ x, y: 100 }, { x: x + 200, y: 100 }, { x: x + 200, y: 300 }, { x, y: 300 }]], height: 1, slope: 0 }); const a = T.actions.addVariable(); T.actions.setVariable(a, { name: 'Tower', value: 4 }); const b = T.actions.addVariable(); T.actions.setVariable(b, { name: 'Roof', value: 4.3 }); const c = T.actions.addVariable(); T.actions.setVariable(c, { name: 'Flag', value: 5 }); T.view.updateHeights(null); T.view.fit(); T.change({ magnet: 'off', tool: 'edit', links: { height: null } });`);
+    await click([200, 200]);
+    await run(`T.actions.link('height', T.actions.variables()[2].id);`);
+    await press('0');
+    const pick = (row, name) => run(`const s = document.querySelectorAll('.variable-row select')[${row}]; s.value = [...s.options].find((o) => o.text === '${name}').value; s.dispatchEvent(new Event('change', { bubbles: true }));`);
+    await pick(1, 'Tower');
+    await pick(2, 'Roof');
+    check('putting a variable on another leaves its number as it is', (await names()) === 'Tower=4,Roof=4.3(0.3),Flag=5(0.7)', await names());
+    const offers = await run(`return [...document.querySelectorAll('.variable-row select')].map((s) => [...s.options].map((o) => o.text).join()).join(' / ');`);
+    check('one that follows it is not offered, so they never go round', offers === 'Nothing / Nothing,Tower / Nothing,Tower,Roof', offers);
+    const first = await run(`const e = document.querySelector('.variable-row input[inputmode]'); e.focus(); e.value = '6'; e.dispatchEvent(new Event('input', { bubbles: true })); e.blur(); return document.querySelectorAll('.variable-total')[2].textContent + ' ' + document.querySelectorAll('.variable-row input[inputmode]')[2].value;`);
+    check('all that follow change with it, and the outline on the last one too', (await names()) === 'Tower=6,Roof=6.3(0.3),Flag=7(0.7)' && first === '= 7 +0.7' && near(await heightAt(200, 200), 7), [await names(), first, await heightAt(200, 200)]);
+    const large = await run(`const b = document.getElementById('variable-window').getBoundingClientRect(); return { w: b.width, off: Math.abs(b.left + b.width / 2 - innerWidth / 2) };`);
+    writeFileSync(path.join(CACHE_DIR, 'variables-large.png'), await browser.screenshot());
+    await press('z', CTRL);
+    check('Ctrl+Z works in the window, as one step', (await names()) === 'Tower=4,Roof=4.3(0.3),Flag=5(0.7)' && near(await heightAt(200, 200), 5), await names());
+    await tap('#variable-window-size');
+    const small = await run(`const b = document.getElementById('variable-window').getBoundingClientRect(); return { w: b.width, veil: Boolean(document.querySelector('.modal-veil')), rows: document.querySelectorAll('.variable-row').length, on: document.getElementById('tool-variables').getAttribute('aria-pressed') };`);
+    writeFileSync(path.join(CACHE_DIR, 'variables-small.png'), await browser.screenshot());
+    check('the window is large in the middle, and shrinks to beside the map', large.w > small.w * 1.8 && large.off < 2 && !small.veil && small.rows === 3 && small.on === 'true', { large, small });
+    await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
+    await press('0');
+    const again = await run(`return !document.querySelector('.modal-veil') && Boolean(document.getElementById('variable-window'));`);
+    await tap('#variable-window-size');
+    await press('Escape');
+    check('it opens the size it was, and Escape closes the large one', again && (await run(`return !document.getElementById('variable-window') && document.getElementById('tool-variables').getAttribute('aria-pressed') === 'false';`)));
+    const kept = await run(`const { readVariables } = await import('/js/terrain/variables.js'); const v = readVariables(JSON.parse(JSON.stringify(T.actions.variables())));
+      const loop = readVariables([{ id: 'a', name: 'a', value: 1, from: { id: 'b', offset: 1 } }, { id: 'b', name: 'b', value: 2, from: { id: 'a', offset: 1 } }, { id: 'c', name: 'c', value: 3, from: { id: 'gone', offset: 1 } }]);
+      return { same: JSON.stringify(v) === JSON.stringify(T.actions.variables()), loop: loop.map((one) => one.value).join(), left: loop.filter((one) => one.from).length };`);
+    check('they are kept, and a file that goes round in a circle is no problem', kept.same && kept.left < 2 && kept.loop.endsWith('3'), kept);
+    await run(`T.actions.link('height', T.actions.variables()[0].id, 0.5); document.getElementById('link-height').click();`);
+    const says = await run(`return document.querySelector('label[for=variable-name]').textContent;`);
+    await run(`document.getElementById('variable-name').focus();`);
+    await send('Input.insertText', { text: 'Ledge' });
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    check('saving a number that is a bit over a variable follows it', says === 'Save Tower +0.5 as a new one' && (await names()).endsWith('Ledge=4.5(0.5)'), [says, await names()]);
+    await run(`T.actions.removeVariable(T.actions.variables()[0].id);`);
+    check('deleting one leaves what followed it its number', (await names()) === 'Roof=4.3,Flag=5(0.7),Ledge=4.5', await names());
+    await run(`document.activeElement.blur();`);
+    for (let i = 0; i < 40 && !(near((await sum()) / flat, 1, 1e-6) && (await run('return T.actions.variables().length;')) === 0); i += 1) await press('z', CTRL);
   }
 
   section('5l. variables with an offset');
@@ -722,7 +768,7 @@ try {
     await enter();
     check('a variable follows a plain number at once, and a sum when it is done', live === 5 && waiting === 5 && (await run('return T.actions.variables()[0].value;')) === 4.5, [live, waiting]);
     await run(`document.activeElement.blur(); T.actions.removeVariable(T.actions.variables()[0].id);`);
-    await run(`document.querySelector('#variable-popover .round-button').click();`);
+    await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
     await change({ tool: 'round', size: 200, fade: 0 });
   }
 
@@ -876,12 +922,12 @@ try {
     check('and one undo takes it back', near(await heightAt(250, 250), 1));
 
     await press('0');
-    const shown = await run(`return [document.getElementById('variable-popover').checkVisibility(), document.getElementById('tool-variables').getAttribute('aria-pressed'), T.state.tool];`);
+    const shown = await run(`return [document.getElementById('variable-window')?.checkVisibility(), document.getElementById('tool-variables').getAttribute('aria-pressed'), T.state.tool];`);
     await press('Escape');
     await tap('#tool-variables');
     check('0 and its button open and close the variables, whatever the tool', shown.join() === 'true,true,edit', shown);
-    if (await run(`return document.getElementById('variable-popover').checkVisibility();`)) await tap('#tool-variables');
-    const both = await run(`T.change({ sideView: true }); document.getElementById('tool-variables').click(); await wait(100); const [a, b] = ['variable-popover', 'side-view'].map((id) => document.getElementById(id).getBoundingClientRect()); document.getElementById('tool-variables').click();
+    if (await run(`return Boolean(document.getElementById('variable-window'));`)) await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
+    const both = await run(`T.change({ sideView: true }); document.getElementById('tool-variables').click(); document.getElementById('variable-window-size').click(); await wait(100); const [a, b] = ['variable-window', 'side-view'].map((id) => document.getElementById(id).getBoundingClientRect()); document.getElementById('variable-window-size').click(); document.querySelector('#variable-window [aria-label=Close]').click();
       document.getElementById('link-height').click(); await wait(100); const words = document.querySelector('.offset .name'); const lines = Math.round(words.getBoundingClientRect().height / parseFloat(getComputedStyle(words).fontSize)); document.querySelector('#variable-popover .round-button').click(); T.change({ sideView: false });
       return { over: a.height > 0 && a.top >= 0 && a.bottom <= b.top, lines };`);
     check('the variables open over the side view, with room for their words', both.over && both.lines === 1, both);
@@ -991,13 +1037,18 @@ try {
   check('the model view draws exactly that model', stats?.triangles === model.report.triangles && stats.error === 0, { stats, want: model.report.triangles });
   await run('T.preview.close();');
   // TTS itself is left out: what the app asks for and what it says are what is checked.
-  const sends = await run(`const real = window.fetch; const asked = []; let reply = { status: 409, body: { error: 'Tabletop Simulator is not open on this PC' } };
-    window.fetch = (url, options) => (String(url).startsWith('/api/tts/') ? (asked.push(String(url)), new Promise((done) => setTimeout(() => done(new Response(JSON.stringify(reply.body), { status: reply.status })), 150))) : real(url, options));
+  const sends = await run(`const real = window.fetch; const asked = []; let key = false; let reply = { status: 409, body: { error: 'Tabletop Simulator is not open on this PC' } };
+    window.fetch = (url, options) => (url === '/api/diorama/zaes-upload' ? Promise.resolve(new Response(JSON.stringify({ configured: key }))) : String(url).startsWith('/api/tts/') ? (asked.push(String(url)), new Promise((done) => setTimeout(() => done(new Response(JSON.stringify(reply.body), { status: reply.status })), 150))) : real(url, options));
     const node = document.getElementById('tool-send'); const until = async (status) => { for (let i = 0; i < 100 && node.dataset.status !== status; i += 1) await new Promise((done) => setTimeout(done, 100)); return node.dataset.status; };
-    node.click(); const states = [node.dataset.status, await until('failed')]; const why = document.getElementById('status-line').textContent;
-    reply = { status: 200, body: { ok: true, heard: true, replaced: false, wide: 14.2, deep: 10.6 } }; node.click(); states.push(await until('done')); const said = document.getElementById('status-line').textContent;
-    window.fetch = real; return { states, why, said, asked };`);
-  check('Send to TTS saves the model, sends it, and says how that went', sends.states.join() === 'busy,failed,done' && /not open/.test(sends.why) && /14 by 11/.test(sends.said) && /name=terrain-smoke-terrain\.glb$/.test(sends.asked[1]), sends);
+    const choose = (id) => { node.click(); document.querySelector('[data-item=' + id + ']').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); };
+    node.click(); const offered = [...document.querySelectorAll('.press-item')].map((one) => one.dataset.item).join(); document.querySelector('.press-veil').dispatchEvent(new PointerEvent('pointerdown')); const closed = !document.querySelector('.press-menu');
+    choose('send-here'); const states = [node.dataset.status, await until('failed')]; const why = document.getElementById('status-line').textContent;
+    reply = { status: 200, body: { ok: true, heard: true, replaced: false, wide: 14.2, deep: 10.6 } }; choose('send-here'); states.push(await until('done')); const said = document.getElementById('status-line').textContent;
+    key = true; await until('idle'); choose('send-zaes'); states.push(await until('done')); const shared = document.getElementById('status-line').textContent;
+    window.fetch = real; return { offered, closed, states, why, said, shared, asked };`);
+  check('Send to TTS asks which way: a local copy or zaes.dev', sends.offered === 'send-here,send-zaes' && sends.closed, sends);
+  check('zaes.dev gets the model at a place of its own, and it says players see it', /to=zaes&folder=terrain-smoke&target=terrain-smoke-terrain$/.test(sends.asked[2]) && !/zaes/.test(sends.asked[1]) && /your players see it too/.test(sends.shared), sends);
+  check('Send to TTS saves the model, sends it, and says how that went', sends.states.join() === 'busy,failed,done,done' && /not open/.test(sends.why) && /14 by 11/.test(sends.said) && /name=terrain-smoke-terrain\.glb$/.test(sends.asked[1]), sends);
   const saved = await run('return T.actions.saveModel();');
   check('it saves beside the map’s other exports, under its own name', saved?.ok && /terrain-smoke[\\/]terrain-smoke-terrain\.glb$/.test(saved.path), saved);
   const glb = await run(`
@@ -1068,6 +1119,19 @@ try {
     return { half, there, plain, held, still: T.view.camera.tilt };`);
   check('the camera glides, and ends exactly where a jump would', glide.half > 43 && glide.half < 89.9 && ['x', 'y', 'distance', 'tilt'].every((key) => Math.abs(glide.there[key] - glide.plain[key]) < 1e-6), glide);
   check('any other move stops the glide', glide.held > 42.1 && glide.held < 90 && glide.held === glide.still, glide);
+  // Two places beside the map, whichever no panel is over.
+  await run(`T.change({ tool: 'round' }); T.view.fit(); T.renderNow();`);
+  const beside = await run(`const c = document.getElementById('canvas'); const b = c.getBoundingClientRect(); const { width, height } = T.source; return [[-30, height / 2], [width + 30, height / 2], [-30, 60], [width + 30, 60], [width / 2, -30], [width / 2, height + 30]].map(([x, y]) => { const p = T.view.project(x, y); return [p.x + b.left, p.y + b.top]; }).find(([x, y]) => document.elementFromPoint(x, y) === c) ?? null;`);
+  const on = await screenAt([600, 400]);
+  const cursorAt = async (at, options = { button: 'none', buttons: 0 }) => { await mouse('mouseMoved', at, options); return run(`return document.getElementById('canvas').style.cursor;`); };
+  const cursors = [await cursorAt(on), await cursorAt(beside), await cursorAt(on)];
+  await mouse('mousePressed', on);
+  cursors.push(await cursorAt(beside, {}));
+  await mouse('mouseReleased', beside);
+  await run(`T.view.look({ tilt: 5 }); T.renderNow();`);
+  const sky = await run(`const c = document.getElementById('canvas'); const b = c.getBoundingClientRect(); for (let y = 5; y < b.height; y += 20) for (let x = 5; x < b.width; x += 20) if (!T.view.pick(x, y) && document.elementFromPoint(x + b.left, y + b.top) === c) return [x + b.left, y + b.top]; return null;`);
+  cursors.push(sky && await cursorAt(sky));
+  check('a brush is its ring on the map, and a crosshair beside it, while painting too, and in the sky', cursors.join() === 'none,crosshair,none,crosshair,crosshair', { cursors, beside, sky });
   const grown = await run(`
     T.field.clear(); T.view.updateHeights({ top: 0, bottom: T.field.rows - 1 }); T.field.addArea({ rings: [[{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 500 }, { x: 100, y: 500 }]], height: 5, slope: 0 });
     T.view.updateHeights({ top: 0, bottom: T.field.rows - 1 }, { grow: true }); await wait(60); const during = T.view.growing; await wait(700); return { during, after: T.view.growing, height: T.field.at(300, 300) };`);

@@ -4,7 +4,7 @@
  *
  *   node server/tools/relief-smoke.js
  *
- * Needs a server (`SCRIPTORIUM_NO_OPEN=1 node server/serve.js`); DIORAMA_URL points it
+ * Needs a server (`cargo run -p scriptorium-serve`); DIORAMA_URL points it
  * elsewhere, RELIEF_CACHE moves its browser profile. The export check writes a small
  * project called `relief-smoke` into that server's export folder.
  *

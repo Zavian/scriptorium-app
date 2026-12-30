@@ -32,9 +32,9 @@ fn script(work: &str, job: &Value) -> String {
     format!("{}\n{work}", include_str!("tts-common.lua").replace("@JOB@", &job))
 }
 
-fn model_job(file: &Path, project: &str, name: &str, nonce: &str) -> String {
+fn model_job(source: &str, project: &str, name: &str, nonce: &str) -> String {
     let title = names::stem(name, names::MODEL).replace(['_', '-'], " ");
-    script(include_str!("tts-model.lua"), &json!({ "nonce": nonce, "memo": format!("scriptorium:{project}/{name}"), "title": title, "source": address(file), "script": include_str!("tts-minis.lua") }))
+    script(include_str!("tts-model.lua"), &json!({ "nonce": nonce, "memo": format!("scriptorium:{project}/{name}"), "title": title, "source": source, "script": include_str!("tts-minis.lua") }))
 }
 
 /// A page is a picture saved in the project's folder, which only this PC can read, or a link.
@@ -99,7 +99,9 @@ fn answer(listener: &TcpListener, nonce: &str) -> Result<Value, String> {
     Err("TTS did not answer. Is a table open, and are you its host?".into())
 }
 
-pub fn send(root: &Path, project: &str, name: &str) -> Reply {
+/// Puts a saved model on the table. `upload` gives it a link that everyone at the table can open;
+/// without one TTS reads the file itself, which only this PC can.
+pub fn send(root: &Path, project: &str, name: &str, upload: Option<&dyn Fn(&[u8]) -> Result<String, (u16, String)>>) -> Reply {
     if !names::safe_segment(project) || !names::safe_file(name, names::MODEL) {
         return Reply::error(400, "Unacceptable project or file name");
     }
@@ -107,8 +109,16 @@ pub fn send(root: &Path, project: &str, name: &str) -> Reply {
     if !file.is_file() {
         return Reply::error(404, "That model is not saved yet");
     }
+    let source = match upload {
+        None => address(&file),
+        Some(upload) => match std::fs::read(&file).map_err(|error| (500, error.to_string())).and_then(|bytes| upload(&bytes)) {
+            // It ends in .glb as well, in case TTS goes by the end of a link to know what it is.
+            Ok(link) => format!("{link}{}as=.glb", if link.contains('?') { '&' } else { '?' }),
+            Err((status, why)) => return Reply::error(status, &why),
+        },
+    };
     let nonce = crate::now_iso();
-    run(&model_job(&file, project, name, &nonce), &nonce)
+    run(&model_job(&source, project, name, &nonce), &nonce)
 }
 
 /// Has TTS run a script, and waits for it to say how that went.
@@ -133,7 +143,7 @@ mod tests {
 
     #[test]
     fn the_script_holds_the_file_and_nothing_can_end_its_text_early() {
-        let text = model_job(Path::new("D:\\my maps\\a#b\\x.glb"), "My map", "x.glb", "n");
+        let text = model_job(&address(Path::new("D:\\my maps\\a#b\\x.glb")), "My map", "x.glb", "n");
         assert!(text.contains("file:///D:/my%20maps/a%23b/x.glb"));
         assert!(text.contains("scriptorium:My map/x.glb") && !text.contains("@JOB@"));
         assert_eq!(text.matches("]==]").count(), 1);

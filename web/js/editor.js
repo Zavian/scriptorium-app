@@ -30,7 +30,8 @@ import { displayOrder } from './model/layer-groups.js';
 import { closePicker } from './ui/colour-picker.js';
 import { el } from './ui/dom.js';
 import { fonts, loadFonts, onFontsChange } from './ui/font-library.js';
-import { createFrame, createToolBar } from './ui/frame.js';
+import { keyOf, onBindings } from './ui/bindings.js';
+import { createFrame, createToolBar, toolLetters } from './ui/frame.js';
 import { body, button, createSync, setText, tabs } from './ui/parts.js';
 import { keepLook, takeFile } from './ui/recent.js';
 import { setRightClick } from './ui/right-click.js';
@@ -295,7 +296,7 @@ const sync = createSync();
 const appFrame = createFrame({
   tool: 'handouts',
   main: { id: 'tool-export', text: 'Export', icon: 'picture', title: 'Save pages as pictures, upload them, or send several to TTS (Ctrl+E)' },
-  also: createSendButton({ id: 'tool-send', class: '', send: () => exportDialog.sendActive(), say: (text) => setStatus(text, 15000) }),
+  also: createSendButton({ id: 'tool-send', class: '', send: (to) => exportDialog.sendActive(to), say: (text) => setStatus(text, 15000) }),
   menu: [
     { id: 'menu-new', text: 'New project', line: 'plus' },
     { id: 'menu-projects', text: 'Your projects', line: 'folder' },
@@ -305,12 +306,12 @@ const appFrame = createFrame({
     { id: 'menu-fonts', text: 'All fonts', line: 'star' },
     { id: 'menu-more-fonts', text: 'Get more fonts', line: 'plus' },
   ],
-  keys: [
-    ['Tools', [['1 to 6', 'The tools, from left to right'], ['V T P B', 'Select, text, paper, wear'], ['F', 'Try on fonts. The arrow keys change the page'], ['Esc', 'Stops what you are doing']]],
+  keys: () => [
+    ['Tools', [['1 to 6', 'The tools, from left to right'], [toolLetters(), 'The same tools by letter'], [keyOf('fonts'), 'Try on fonts. The arrow keys change the page'], ['Esc', 'Stops what you are doing']]],
     ['Text', [['Double-click', 'Changes the words. So does Enter'], ['Esc', 'Done typing']]],
-    ['Things on the page', [['Shift + click', 'Selects several'], ['Arrow keys', 'A pixel at a time. Shift for 10'], ['Ctrl + D', 'Copies it'], ['Ctrl + ] [', 'Forward and back'], ['H  L', 'Hides, locks'], ['Ctrl + G', 'Groups them. Ctrl + Shift + G ungroups'], ['I', 'Shows only its group'], ['Delete', 'Deletes it']]],
-    ['Wear', [['[  ]', 'Smaller and larger brush'], ['X', 'Wear away, or bring back']]],
-    ['Looking round', [['Ctrl + wheel', 'Zooms'], ['Space or middle button', 'Slides the pages'], ['Home', 'Every page'], ['Z', 'Full size. Shift for what is selected'], ['Tab', 'The next page']]],
+    ['Things on the page', [['Shift + click', 'Selects several'], ['Arrow keys', 'A pixel at a time. Shift for 10'], ['Ctrl + D', 'Copies it'], ['Ctrl + ] [', 'Forward and back'], [keyOf('hide'), 'Hides it'], [keyOf('lock'), 'Locks it'], ['Ctrl + G', 'Groups them. Ctrl + Shift + G ungroups'], [keyOf('isolate'), 'Shows only its group'], ['Delete', 'Deletes it']]],
+    ['Wear', [['[  ]', 'Smaller and larger brush'], [keyOf('swap'), 'Wear away, or bring back']]],
+    ['Looking round', [['Ctrl + wheel', 'Zooms'], ['Space or middle button', 'Slides the pages'], ['Home', 'Every page'], [keyOf('full'), 'Full size. Shift for what is selected'], ['Tab', 'The next page']]],
     ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + E', 'Export'], ['Ctrl + S', 'Saves to a file']]],
   ],
 });
@@ -871,7 +872,7 @@ const actions = {
     requestRender();
   },
 
-  toolByNumber: (number) => pickTool(tools.ids[number - 1]),
+  pickTool: (id) => pickTool(id),
 
   /** `[` and `]`: Photoshop's brush-size keys, in steps that grow with the size. */
   brushSize: (direction) => {
@@ -955,21 +956,25 @@ function pickTool(id) {
   })[id]();
 }
 
-const tools = createToolBar({
+onBindings(() => {
+  panelsDirty = true;
+  requestRender();
+});
+createToolBar({
   watch: sync.watch,
   tools: [
-    { id: 'select', icon: 'select', name: 'Select', key: 'V' },
-    { id: 'text', icon: 'text', name: 'Write a text', key: 'T' },
-    { id: 'picture', icon: 'picture', name: 'Add a picture' },
-    { id: 'paper', icon: 'paper', name: 'Paper and wear', key: 'P' },
-    { id: 'wear', icon: 'wear', name: 'Wear away', key: 'B' },
-    { id: 'newpage', icon: 'newpage', name: 'New page' },
+    { id: 'select', icon: 'select' },
+    { id: 'text', icon: 'text' },
+    { id: 'picture', icon: 'picture' },
+    { id: 'paper', icon: 'paper' },
+    { id: 'wear', icon: 'wear' },
+    { id: 'newpage', icon: 'newpage' },
   ],
   isOn: (id) => id === (paperPicker.isOpen ? 'paper' : tool === 'brush' ? 'wear' : 'select'),
   isOff: (id) => !store.activeHandoutId && ['text', 'picture', 'wear'].includes(id),
   pick: pickTool,
   hint: () => {
-    if (tool === 'brush') return ['Wear away', 'Paint over a text or a picture to fade it. X brings it back'];
+    if (tool === 'brush') return ['Wear away', `Paint over a text or a picture to fade it.${keyOf('swap') ? ` ${keyOf('swap')} brings it back` : ''}`];
     if (interaction.editingBlockId) return ['Writing', 'Esc when you are done'];
     if (writingLayer()) return ['Select', 'Double-click text to change the words'];
     return ['Select', store.handouts.length ? 'Click something to change it, or empty paper for the page' : 'Start with a new page'];

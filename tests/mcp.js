@@ -13,7 +13,7 @@ import { createInterface } from 'node:readline';
 
 const EXE = path.resolve(process.argv[2] ?? 'target/debug/scriptorium.exe');
 const HOME = path.resolve(process.env.MCP_HOME ?? '.data/mcp');
-const env = { ...process.env, SCRIPTORIUM_HOME: HOME };
+const env = { ...process.env, SCRIPTORIUM_NO_OPEN: '1', SCRIPTORIUM_HOME: HOME };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let passed = 0;
 let failed = 0;
@@ -54,7 +54,7 @@ try {
   relay.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   check('it introduces itself', hello.result?.serverInfo.name === 'scriptorium', hello);
   const { result: { tools } } = await send('tools/list', {});
-  check('it says what it can do', tools.length === 8, tools.map(({ name }) => name));
+  check('it says what it can do', tools.length === 11, tools.map(({ name }) => name));
   check('with the app closed it asks for the app to be opened', (await call('look_at_project')).refused?.includes('not open'));
 
   app = spawn(EXE, [], { env, stdio: 'inherit' });

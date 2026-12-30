@@ -1,4 +1,5 @@
-# Builds the app and puts it under Releases, for every tag like v0.1.0.
+# Builds the app and puts it under Releases, for every tag like v0.1.0. What CHANGELOG.md says
+# about that version goes with it, and is what the app shows people who have an older one.
 name: Release
 
 on:
@@ -11,10 +12,19 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: What is new in this version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$version\"" Cargo.toml || { echo "Cargo.toml has another version than the tag"; exit 1; }
+          awk -v head="## $version " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' CHANGELOG.md > notes.md
+          grep -q '^- ' notes.md || { echo "CHANGELOG.md says nothing about $version"; exit 1; }
       - run: cargo test --locked -p scriptorium-core
       - run: cargo build --release --locked -p scriptorium
-      - run: gh release create "$env:GITHUB_REF_NAME" target/release/scriptorium.exe --verify-tag --title "Scriptorium $env:GITHUB_REF_NAME" --notes "Download scriptorium.exe and open it. There is nothing to install."
+      - run: gh release create "$GITHUB_REF_NAME" target/release/scriptorium.exe --verify-tag --title "Scriptorium $GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

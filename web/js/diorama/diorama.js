@@ -45,7 +45,8 @@
  * (D4), and batch upload to Emanuele's image host.
  */
 
-import { createFrame, createToolBar } from '../ui/frame.js';
+import { actionOf, isTyping, keyOf, numberOf, onBindings, pressing } from '../ui/bindings.js';
+import { createFrame, createToolBar, toolLetters } from '../ui/frame.js';
 import { box, createSync, enable, note, setText } from '../ui/parts.js';
 import { keepLook, takeFile } from '../ui/recent.js';
 import { setRightClick } from '../ui/right-click.js';
@@ -129,15 +130,15 @@ const appFrame = createFrame({
     { id: 'tool-save-copy', text: 'Save a copy', line: 'down', key: 'Ctrl+Shift+S' },
     { id: 'project-status', text: 'Show its folder', line: 'folder' },
     null,
-    { id: 'tool-model-3d', text: 'One 3D model', line: 'more', key: 'G' },
+    { id: 'tool-model-3d', text: 'One 3D model', line: 'more', does: 'model' },
     { id: 'menu-benchmark', text: 'Try the example map', line: 'star' },
   ],
-  keys: [
-    ['Tools', [['1 to 6', 'The tools, from left to right'], ['V P D I', 'Select, draw, detect, show only this'], ['H', 'Hides or shows the layer'], ['Esc', 'Stops what you are doing']]],
+  keys: () => [
+    ['Tools', [['1 to 6', 'The tools, from left to right'], [toolLetters(), 'The same tools by letter'], [keyOf('hide'), 'Hides or shows the layer'], ['Esc', 'Stops what you are doing']]],
     ['Drawing', [['Click', 'Places a point'], ['Enter', 'Closes the shape. So does the first point'], ['Backspace', 'Takes back the last point'], ['Ctrl, held', 'No snapping']]],
     ['Points', [['Drag', 'Moves it, or all that are selected'], ['Click a line', 'Adds one'], ['Alt + click', 'Removes one'], ['Delete', 'Removes the one under the pointer, or all that are selected'], ['Drag over empty map', 'Selects points. Shift adds'], ['Arrow keys', 'A pixel at a time. Shift for 10']]],
     ['Layers', [['Drag inside', 'Moves the whole layer'], ['Double-click a name', 'Renames it'], ['Drag a row', 'Moves it in the stack, or into a group'], ['Ctrl + D', 'Duplicates it'], ['Ctrl + G', 'Groups them. Ctrl + Shift + G ungroups']]],
-    ['Looking round', [['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map'], ['Z', 'Full size'], ['6', 'The stack in 3D'], ['G', 'The 3D model']]],
+    ['Looking round', [['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map'], [keyOf('full'), 'Full size'], [numberOf('preview-3d'), 'The stack in 3D'], [keyOf('model'), 'The 3D model']]],
     ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + S', 'Saves the project']]],
   ],
 });
@@ -789,7 +790,7 @@ const actions = {
     lastLasso = result;
     const id = store.addShape(result.points, { name: nextLassoName() });
     const megapixels = (result.pixels / 1_000_000).toFixed(2);
-    setStatus(`Found the edge, with ${result.points.length} points. Press I to see it on its own.`);
+    setStatus(`Found the edge, with ${result.points.length} points.${pressing('isolate', 'to see it on its own')}`);
     return id;
   },
 
@@ -827,7 +828,7 @@ const actions = {
     isolatedGroupId = isolatedGroupId === groupId ? null : groupId;
     if (isolatedGroupId) isolate = false;
     const group = store.groupById(isolatedGroupId);
-    setStatus(group ? `Showing only the layers in “${group.name}”. Press I or Esc to come back.` : 'Showing the whole map again.');
+    setStatus(group ? `Showing only the layers in “${group.name}”. Press ${keyOf('isolate') ? `${keyOf('isolate')} or ` : ''}Esc to come back.` : 'Showing the whole map again.');
     panelsDirty = true;
     requestRender();
     return isolatedGroupId;
@@ -843,7 +844,7 @@ const actions = {
     isolate = !isolate;
     setStatus(
       isolate
-        ? `Showing only “${store.selectedShape.name}”. This is the art that layer will export. Press I to come back.`
+        ? `Showing only “${store.selectedShape.name}”. This is the art that layer will export.${pressing('isolate', 'to come back')}`
         : 'Showing the whole map again.',
     );
     panelsDirty = true;
@@ -1250,10 +1251,10 @@ const actions = {
   },
 
   /** Saves the model and puts it on the table in TTS. */
-  async sendModel(built) {
+  async sendModel(built, to) {
     const saved = await actions.saveModel(built);
     if (!saved.ok) return saved;
-    const sent = await putOnTable(saved);
+    const sent = await putOnTable({ ...saved, to });
     if (sent.ok) setStatus('The 3D model is on the table in TTS.'); // not how to import it
     return sent;
   },
@@ -1579,15 +1580,19 @@ function setExportSettings(patch) {
   requestRender();
 }
 
-const tools = createToolBar({
+onBindings(() => {
+  panelsDirty = true;
+  requestRender();
+});
+createToolBar({
   watch: sync.watch,
   tools: [
-    { id: 'select', icon: 'select', name: 'Select', key: 'V' },
-    { id: 'draw', icon: 'outline', name: 'Draw a layer', key: 'P' },
-    { id: 'detect', icon: 'detect', name: 'Detect', key: 'D' },
-    { id: 'isolate', icon: 'only', name: 'Show only this', key: 'I' },
-    { id: 'new-group', icon: 'group', name: 'New group', key: 'Ctrl+G' },
-    { id: 'preview-3d', icon: 'solid', name: 'See it in 3D' },
+    { id: 'select', icon: 'select' },
+    { id: 'draw', icon: 'outline' },
+    { id: 'detect', icon: 'detect' },
+    { id: 'isolate', icon: 'only' },
+    { id: 'new-group', icon: 'group', key: 'Ctrl+G' },
+    { id: 'preview-3d', icon: 'solid' },
   ],
   isOn: (id) => (id === 'isolate' ? (isolate && Boolean(store.selectedShape)) || Boolean(isolatedGroupId) : id === (tool.mode === 'draw' || tool.mode === 'detect' ? tool.mode : 'select')),
   isOff: (id) => !source || (id === 'isolate' && !store.selectedShape),
@@ -1654,7 +1659,7 @@ const preview3d = createPreview3d({
     autosave.schedule();
   },
   saveModel: (built) => actions.saveModel(built),
-  sendModel: (built) => actions.sendModel(built),
+  sendModel: (built, to) => actions.sendModel(built, to),
 });
 
 /** The stack as one 3D model, with the settings it would be saved with (decision 59). */
@@ -1922,11 +1927,6 @@ function wantsFreshStart() {
  * Delete as "delete the layer".
  */
 const SHORTCUTS = [
-  { key: 'v', run: () => tool.cancelDraft() },
-  { key: 'p', run: () => source && tool.startDrawing() },
-  // D for detect, next to P for pen. Ctrl+D is already duplicate (Photoshop's key),
-  // and the Ctrl branch below runs before this table, so the two cannot collide.
-  { key: 'd', run: () => tool.startDetecting() },
   // The dialog first: Escape should dismiss the thing in front of you, and the
   // export panel is the only thing in this workspace that is ever in front.
   // Then a group isolate, which is a view you are looking through (decision 41).
@@ -1953,29 +1953,25 @@ const SHORTCUTS = [
   // action with no mode split: there is no draft vertex to take back with it.
   { key: 'Backspace', run: () => (tool.mode === 'draw' ? tool.removeLastDraftVertex() : actions.deleteSelection()) },
   { key: 'Delete', run: () => actions.deleteSelection() },
-  { key: 'h', run: () => actions.toggleSelectionHidden() },
-  // I for isolate, next to H for hide: they are the two ways of controlling what is
-  // on screen, and they are opposites — H takes one layer away, I takes everything
-  // else away.
-  { key: 'i', run: () => actions.toggleIsolate() },
   { key: 'Home', run: () => actions.fitMap() },
-  { key: 'g', run: () => preview3d.open({ model: true }) },
-  { key: 'z', run: () => actions.zoomTo100() },
   { key: 'ArrowLeft', run: (event) => actions.nudge(-step(event), 0) },
   { key: 'ArrowRight', run: (event) => actions.nudge(step(event), 0) },
   { key: 'ArrowUp', run: (event) => actions.nudge(0, -step(event)) },
   { key: 'ArrowDown', run: (event) => actions.nudge(0, step(event)) },
 ];
 
+/** Those whose letter can be changed, besides the tools (ui/bindings.js). */
+const BY_LETTER = {
+  hide: () => actions.toggleSelectionHidden(),
+  model: () => preview3d.open({ model: true }),
+  full: () => actions.zoomTo100(),
+};
+
 /** Shift is the "bigger" modifier, as everywhere else in the app. */
 const step = (event) => (event.shiftKey ? 10 : 1);
 
-function isTyping(target) {
-  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-}
-
 window.addEventListener('keydown', (event) => {
-  if (isTyping(event.target) || document.querySelector('.preview3d, .modal-veil, .switcher')) return;
+  if (isTyping(event.target) || event.target.tagName === 'INPUT' || document.querySelector('.preview3d, .modal-veil, .switcher')) return;
 
   if (event.code === 'Space' && !event.repeat) {
     tool.setSpaceHeld(true);
@@ -2025,10 +2021,11 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
-  const byNumber = tools.byNumber(event);
-  if (byNumber) {
+  const does = actionOf(event);
+  if (does) {
     event.preventDefault();
-    pickTool(byNumber);
+    if (BY_LETTER[does]) BY_LETTER[does]();
+    else pickTool(does);
     return;
   }
   const match = SHORTCUTS.find((entry) => entry.key === event.key);

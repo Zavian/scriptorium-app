@@ -1,7 +1,9 @@
 /** right-click.js -- the right mouse button in Handouts: on a layer, a page, a group, or beside them. */
 
 import { handoutAt, topLayerAt } from '../interact/hit-test.js';
+import { keyOf } from '../ui/bindings.js';
 import { renameRow } from '../ui/rename.js';
+import { sendItems } from '../ui/send-button.js';
 
 export function handoutsMenu({ canvas, camera, store, getScenes, getTool, actions, onSave }) {
   const layerOf = (id) => getScenes().flatMap((scene) => scene.resolved.layers).find((layer) => layer.id === id);
@@ -26,9 +28,9 @@ export function handoutsMenu({ canvas, camera, store, getScenes, getTool, action
       '-',
       { id: 'group', text: 'Group', key: 'Ctrl+G', run: actions.groupSelection },
       group && { id: 'ungroup', text: 'Ungroup', key: 'Ctrl+Shift+G', run: actions.ungroupSelection },
-      { id: 'hide', text: 'Hidden', key: 'H', on: chosen.every((each) => each.hidden), run: actions.toggleHidden },
-      { id: 'lock', text: 'Locked', key: 'L', on: chosen.every((each) => each.locked), run: actions.toggleLocked },
-      { id: 'zoom', text: 'Zoom to it', key: 'Shift+Z', run: actions.zoomToSelection },
+      { id: 'hide', text: 'Hidden', key: keyOf('hide'), on: chosen.every((each) => each.hidden), run: actions.toggleHidden },
+      { id: 'lock', text: 'Locked', key: keyOf('lock'), on: chosen.every((each) => each.locked), run: actions.toggleLocked },
+      { id: 'zoom', text: 'Zoom to it', key: keyOf('full') && `Shift+${keyOf('full')}`, run: actions.zoomToSelection },
       '-',
       { id: 'delete', text: one ? 'Delete' : `Delete all ${chosen.length}`, key: 'Del', run: actions.deleteSelection },
     ];
@@ -39,19 +41,19 @@ export function handoutsMenu({ canvas, camera, store, getScenes, getTool, action
       { id: 'go', text: 'Go to this page', run: () => actions.goToPage(id) },
       { id: 'rename', text: 'Rename', run: () => renameRow(`[data-handout-id="${id}"]`) },
     ] : [
-      { id: 'add-text', text: 'Add a text', key: 'T', run: actions.addText },
+      { id: 'add-text', text: 'Add a text', key: keyOf('text'), run: actions.addText },
       { id: 'add-picture', text: 'Add a picture', run: () => actions.choosePicture({ add: true }) },
-      { id: 'paper', text: 'Paper and wear', key: 'P', run: actions.addPaper },
+      { id: 'paper', text: 'Paper and wear', key: keyOf('paper'), run: actions.addPaper },
       '-',
       { id: 'all', text: 'Select all', key: 'Ctrl+A', run: actions.selectAll },
       { id: 'zoom', text: 'Zoom to the page', run: actions.zoomToHandout },
     ]),
     '-',
     { id: 'duplicate-page', text: 'Duplicate the page', run: () => actions.copyPage(id) },
-    { id: 'send', text: 'Send to TTS', run: () => {
+    ...sendItems((to) => {
       store.setActiveHandout(id);
-      document.getElementById('tool-send').press();
-    } },
+      document.getElementById('tool-send').press(to);
+    }, 'Send to TTS: '),
     { id: 'save', text: 'Save as a picture', key: 'Ctrl+E', run: () => {
       store.setActiveHandout(id);
       onSave();
@@ -68,8 +70,8 @@ export function handoutsMenu({ canvas, camera, store, getScenes, getTool, action
     store.select(members.map((layer) => layer.id));
     return [
       { id: 'rename', text: 'Rename', run: () => renameRow(`[data-group-id="${id}"]`) },
-      { id: 'only', text: 'Show only this', key: 'I', run: () => actions.toggleIsolateGroup(id) },
-      { id: 'hide', text: 'Hidden', key: 'H', on: members.length > 0 && members.every((layer) => layer.hidden), run: actions.toggleHidden },
+      { id: 'only', text: 'Show only this', key: keyOf('isolate'), run: () => actions.toggleIsolateGroup(id) },
+      { id: 'hide', text: 'Hidden', key: keyOf('hide'), on: members.length > 0 && members.every((layer) => layer.hidden), run: actions.toggleHidden },
       { id: 'ungroup', text: 'Ungroup', key: 'Ctrl+Shift+G', run: () => store.ungroup(page, id) },
       '-',
       { id: 'delete', text: 'Delete with its layers', key: 'Del', run: actions.deleteSelection },

@@ -49,7 +49,7 @@ in vec2 uv; in vec3 at; in float side;
 uniform highp sampler2D heights; uniform sampler2D art; uniform sampler2D light; uniform sampler2D kinds; uniform sampler2D walls; uniform sampler2D roofs;
 uniform mediump sampler2DArray tiles; uniform float across;
 uniform vec2 map; uniform float rise; uniform float unit; uniform float overlay; uniform int style;
-uniform vec4 brush; uniform int brushShape;
+uniform vec4 brush; uniform int brushShape; uniform int plain;
 out vec4 colour;
 
 const float greyer[3] = float[3](${KINDS.map((kind) => GREYER[kind].toFixed(2)).join(', ')});
@@ -75,7 +75,8 @@ void main() {
   bvec4 roofed = lessThan(abs(vec4(texelFetch(roofs, corner, 0).r, texelFetch(roofs, corner + ivec2(1, 0), 0).r, texelFetch(roofs, corner + ivec2(0, 1), 0).r, texelFetch(roofs, corner + 1, 0).r) * 255.0 - 1.0), vec4(0.5));
   if (side < 0.5 && all(roofed)) steep = 0.0;
   vec3 base = texture(art, uv).rgb;
-  float lit = texture(light, st).r * 1.5;
+  // To trace from, the picture as it was drawn, with no shadows of ours on it.
+  float lit = plain == 1 ? 1.0 : texture(light, st).r * 1.5;
   if (steep > 0.0) {
     // The map's colour round here, or the wall's own, on what the ground above is made of.
     vec2 up = side > 0.5 ? vec2(0.0) : normalize(slope + vec2(1e-6)) * 2.0;
@@ -114,7 +115,7 @@ void main() {
   colour = vec4(c, 1.0);
 }`;
 
-const UNIFORMS = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'across', 'view', 'map', 'grid', 'rise', 'skirt', 'slab', 'unit', 'overlay', 'style', 'brush', 'brushShape'];
+const UNIFORMS = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'across', 'view', 'map', 'grid', 'rise', 'skirt', 'slab', 'unit', 'overlay', 'style', 'brush', 'brushShape', 'plain'];
 
 export function createView(canvas, { onChange }) {
   const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
@@ -372,7 +373,7 @@ export function createView(canvas, { onChange }) {
       return w <= 0 ? null : { x: ((cx / w + 1) / 2) * canvas.clientWidth, y: ((1 - cy / w) / 2) * canvas.clientHeight };
     },
 
-    draw({ overlay, style, brush }) {
+    draw({ overlay, style, brush, plain = false }) {
       const ratio = window.devicePixelRatio || 1;
       const [width, height] = [Math.max(1, Math.round(canvas.clientWidth * ratio)), Math.max(1, Math.round(canvas.clientHeight * ratio))];
       if (canvas.width !== width || canvas.height !== height) {
@@ -405,6 +406,7 @@ export function createView(canvas, { onChange }) {
       gl.uniform1i(at.style, style);
       gl.uniform4f(at.brush, ...(brush ? [brush.x, brush.y, brush.radius, brush.fade] : [0, 0, 0, 0]));
       gl.uniform1i(at.brushShape, brush?.square ? 1 : 0);
+      gl.uniform1i(at.plain, plain ? 1 : 0);
       gl.uniform1i(at.skirt, 0);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
       gl.uniform1i(at.skirt, 1);

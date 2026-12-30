@@ -68,7 +68,7 @@ export function createExportWindow({ getScenes, getActiveId, getName }) {
       return result;
     };
     const onPage = (at, name) => tell(`${at + 1} of ${chosen.size}: ${name}`);
-    const send = createSendButton({ id: 'export-send', class: '', say: (...what) => tell(...what), send: () => working(() => sendPages(picked(), getName(), { ...settings, onPage })) });
+    const send = createSendButton({ id: 'export-send', class: '', say: (...what) => tell(...what), send: (to) => working(() => sendPages(picked(), getName(), { ...settings, to, onPage })) });
     const upload = button({ id: 'export-upload', text: 'Upload', line: 'open', title: 'Puts the pictures on upload.zaes.dev and gives you a link to each', onClick: async () => {
       const result = await working(() => uploadPages(picked(), getName(), { ...settings, onPage }));
       if (!Array.isArray(result)) return tell(`Not uploaded: ${result.error}.`, true);
@@ -135,6 +135,6 @@ export function createExportWindow({ getScenes, getActiveId, getName }) {
     get isOpen() { return Boolean(shown); },
     exportNow: exportScenesToPng,
     /** Only the page you are on, without asking which. */
-    sendActive: () => sendPages(getScenes().filter(({ handout }) => handout.id === getActiveId()), getName(), settings),
+    sendActive: (to) => sendPages(getScenes().filter(({ handout }) => handout.id === getActiveId()), getName(), { ...settings, to }),
   };
 }

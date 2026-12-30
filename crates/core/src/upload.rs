@@ -1,11 +1,23 @@
-//! Uploading a layer to upload.zaes.dev. The key stays in this process: a page sends the
-//! picture and gets a link back. The key is read each time and is never logged.
+//! Uploading pictures and models to upload.zaes.dev. The key stays in this process: a page
+//! gets a link back. A file with the same folder and name replaces the one that is there. The key is read each time and is never logged.
 
 use crate::{exports, names, Reply};
 use serde_json::{json, Value};
 use std::path::Path;
 
 const URL: &str = "https://upload.zaes.dev/upload";
+
+/// A build for testing can be pointed at a copy of the service on this PC. The real app cannot,
+/// because the key goes along.
+fn url() -> String {
+    if cfg!(debug_assertions) { std::env::var("SCRIPTORIUM_ZAES").unwrap_or_else(|_| URL.into()) } else { URL.into() }
+}
+
+/// Where a file goes on the host.
+pub struct Place {
+    pub folder: Option<String>,
+    pub name: Option<String>,
+}
 
 pub fn key(file: &Path) -> Option<String> {
     let clean = |text: String| Some(text.trim().to_string()).filter(|text| !text.is_empty());
@@ -29,10 +41,8 @@ pub fn keep_key(file: &Path, typed: &str) -> Reply {
     }
 }
 
-pub fn send(key_file: &Path, bytes: &[u8], name: &str, folder: Option<&str>, target: Option<&str>) -> Reply {
-    let Some(key) = key(key_file) else {
-        return Reply::error(503, "There is no zaes.dev key yet");
-    };
+/// One picture, sent by a page.
+pub fn send(key_file: &Path, bytes: &[u8], name: &str, place: &Place) -> Reply {
     if bytes.len() > exports::MAX_BYTES {
         return Reply::error(413, "PNG too large");
     }
@@ -40,33 +50,44 @@ pub fn send(key_file: &Path, bytes: &[u8], name: &str, folder: Option<&str>, tar
         return Reply::error(415, "Only PNG layers are uploaded.");
     }
     let file = if names::safe_file(name, names::PNG) { name } else { "layer.png" };
+    match put(key_file, bytes, file, "image/png", place) {
+        Ok(body) => Reply::json(200, &json!({ "ok": true, "url": body["url"], "duplicate": body["duplicate"] == true, "updated": body["updated"] == true })),
+        Err((status, why)) => Reply::error(status, &why),
+    }
+}
+
+/// A saved model. Gives its link.
+pub fn model(key_file: &Path, bytes: &[u8], file: &str, place: &Place) -> Result<String, (u16, String)> {
+    put(key_file, bytes, file, "model/gltf-binary", place).map(|body| body["url"].as_str().unwrap_or_default().to_string())
+}
+
+fn put(key_file: &Path, bytes: &[u8], file: &str, kind: &str, place: &Place) -> Result<Value, (u16, String)> {
+    let key = key(key_file).ok_or((503, "There is no zaes.dev key yet".to_string()))?;
     // Long enough that it cannot turn up inside a picture by chance.
     let boundary = format!("----scriptorium{:032x}", std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos());
     let mut body = Vec::with_capacity(bytes.len() + 1024);
-    for (field, value) in [("folder", folder), ("name", target)] {
+    for (field, value) in [("folder", &place.folder), ("name", &place.name)] {
         let Some(value) = value else { continue };
         if value.chars().any(char::is_control) {
-            return Reply::error(400, "Unacceptable folder or name");
+            return Err((400, "Unacceptable folder or name".into()));
         }
         body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n").bytes());
     }
-    body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file}\"\r\nContent-Type: image/png\r\n\r\n").bytes());
+    body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file}\"\r\nContent-Type: {kind}\r\n\r\n").bytes());
     body.extend(bytes);
     body.extend(format!("\r\n--{boundary}--\r\n").bytes());
 
-    let sent = crate::net::agent(120).post(URL).config().http_status_as_error(false).build().header("Authorization", format!("Bearer {key}")).content_type(format!("multipart/form-data; boundary={boundary}")).send(&body[..]);
+    let sent = crate::net::agent(120).post(url()).config().http_status_as_error(false).build().header("Authorization", format!("Bearer {key}")).content_type(format!("multipart/form-data; boundary={boundary}")).send(&body[..]);
     let mut answer = match sent {
         Ok(answer) => answer,
-        Err(error) => return Reply::error(502, &format!("upload.zaes.dev unreachable: {error}")),
+        Err(error) => return Err((502, format!("upload.zaes.dev unreachable: {error}"))),
     };
     let status = answer.status().as_u16();
     let body: Value = answer.body_mut().read_to_vec().ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null);
     match body["url"].as_str() {
-        Some(url) if (200..300).contains(&status) => {
-            Reply::json(200, &json!({ "ok": true, "url": url, "duplicate": body["duplicate"] == true, "updated": body["updated"] == true }))
-        }
-        _ if status == 401 => Reply::error(502, "upload.zaes.dev: the API key was refused"),
-        _ => Reply::error(502, &format!("upload.zaes.dev: {}", body["error"].as_str().map_or(format!("HTTP {status}"), str::to_string))),
+        Some(_) if (200..300).contains(&status) => Ok(body),
+        _ if status == 401 => Err((502, "upload.zaes.dev: the API key was refused".into())),
+        _ => Err((502, format!("upload.zaes.dev: {}", body["error"].as_str().map_or(format!("HTTP {status}"), str::to_string)))),
     }
 }
 

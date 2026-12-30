@@ -15,6 +15,8 @@ use std::sync::Arc;
 const MAX_BODY: u64 = 65 * 1024 * 1024;
 
 fn main() {
+    // The suites press "Show folder" too, and must not open windows on the desktop.
+    std::env::set_var("SCRIPTORIUM_NO_OPEN", "1");
     let mut args = std::env::args().skip(1);
     let root = absolute(Path::new(&args.next().expect("Give the folder to keep data in."))).unwrap();
     let port: u16 = args.next().map_or(5181, |port| port.parse().expect("The port is a number."));

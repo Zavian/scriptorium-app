@@ -17,7 +17,8 @@ let itemsFor = () => null;
 
 /**
  * @param {(event: MouseEvent) => ?Array} find The items for what was pressed, or null. An item
- *   is `{ id, text, key, run, off, on }`: `key` is its shortcut, `off` greys it out, `on` ticks
+ *   is `{ id, text, key, run, off, on }`: `key` is its shortcut, `note` a few
+ *   words more, `off` greys it out, `on` ticks
  *   it. Anything falsy is left out, and '-' is a line between two groups.
  */
 export function setRightClick(find) {
@@ -27,7 +28,8 @@ export function setRightClick(find) {
 /** No line first, last, or next to another one. */
 const tidied = (items) => items.filter(Boolean).filter((item, i, all) => item !== '-' || (i > 0 && all[i - 1] !== '-' && all.slice(i).some((later) => later !== '-')));
 
-export function openMenu(x, y, wanted) {
+/** Opens to the right of `x`, or to the left of `end` when there is no room. */
+export function openMenu(x, y, wanted, end = x) {
   closeMenu();
   const items = tidied(wanted ?? []);
   if (!items.length) return;
@@ -37,7 +39,7 @@ export function openMenu(x, y, wanted) {
       pointerenter: () => point(item.off ? null : row(item)),
       pointerup: () => choose(item),
     } },
-      el('span', { class: 'press-tick', text: item.on ? '✓' : '' }), el('span', { text: item.text }), item.key && el('span', { class: 'key', text: item.key }))));
+      el('span', { class: 'press-tick', text: item.on ? '✓' : '' }), el('span', { text: item.text }), item.note && el('span', { class: 'key', text: item.note }), item.key && el('span', { class: 'key', text: item.key }))));
   const row = (item) => rows[items.indexOf(item)];
   const menu = el('div', { class: 'floating press-menu', role: 'menu' }, rows);
   // Over the whole page, so pressing beside the menu only closes it and does not paint or draw.
@@ -49,7 +51,7 @@ export function openMenu(x, y, wanted) {
   veil.addEventListener('wheel', closeMenu, { passive: true });
   document.body.append(veil);
   const { width, height } = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(EDGE, x + width + EDGE > innerWidth ? x - width : x)}px`;
+  menu.style.left = `${Math.max(EDGE, x + width + EDGE > innerWidth ? end - width : x)}px`;
   menu.style.top = `${Math.max(EDGE, Math.min(y, innerHeight - height - EDGE))}px`;
 
   let pointed = null;

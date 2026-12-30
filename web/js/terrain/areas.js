@@ -34,7 +34,7 @@ const LIFT = 62;
 /** Seen steeper than this from above, up is hardly a direction any more. */
 const LIFT_TILT = 78;
 
-export function createAreas({ getField, view }) {
+export function createAreas({ getField, view, isTracing = () => false }) {
   let selected = null;
   /** What is selected along with it. */
   let more = [];
@@ -376,9 +376,16 @@ export function createAreas({ getField, view }) {
       return r > 0 ? getField().editArea(area.id, { rings: area.rings.toSpliced(r, 1) }) : null;
     },
 
+    /** The lines alone, for when they are not what is being worked on. */
+    drawLines(ctx) {
+      for (const area of getField().areas) line(ctx, area, 1.2, 'rgba(255, 255, 255, 0.85)', 2.6);
+    },
+
     draw(ctx) {
       const main = current();
       const ids = chosen();
+      // Tracing, the drawing under it is what has to be seen.
+      const bare = isTracing();
       rounds = [];
       if (placing?.face?.area) line(ctx, placing.face.area, 3, ACCENT, 6, FACE);
       for (const area of getField().areas) {
@@ -387,9 +394,9 @@ export function createAreas({ getField, view }) {
         else if (area !== main) line(ctx, area, 2, ACCENT, 4.5);
       }
       if (!main) return;
-      line(ctx, main, 2, ACCENT, 4.5);
+      line(ctx, main, bare ? 1.4 : 2, ACCENT, bare ? 3 : 4.5);
       if (placing) return drawFace(ctx);
-      if (more.length) return drawLift(ctx, main);
+      if (more.length) return bare ? undefined : drawLift(ctx, main);
       if (hasArrow(main.form)) drawArrow(ctx, main);
       // Hundreds of points at full size would hide the outline they are on.
       const size = main.rings.flat().length > 80 ? 2.5 : 4;
@@ -402,11 +409,16 @@ export function createAreas({ getField, view }) {
           ctx.fillStyle = on ? '#ffffff' : ACCENT;
           ctx.strokeStyle = 'rgba(10, 11, 15, 0.95)';
           ctx.lineWidth = 1.5;
-          ctx.fillRect(at.x - half, at.y - half, half * 2, half * 2);
+          if (bare && !on) {
+            ctx.lineWidth = 3;
+            ctx.strokeRect(at.x - half, at.y - half, half * 2, half * 2);
+            ctx.strokeStyle = ACCENT;
+            ctx.lineWidth = 1.4;
+          } else ctx.fillRect(at.x - half, at.y - half, half * 2, half * 2);
           ctx.strokeRect(at.x - half, at.y - half, half * 2, half * 2);
         }),
       );
-      drawLift(ctx, main);
+      if (!bare) drawLift(ctx, main);
       const held = drag?.snap && onScreen(main, drag.snap);
       if (held) drawSnap(ctx, held);
     },

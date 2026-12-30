@@ -13,6 +13,7 @@
  * discrete choice is the gesture that ends (decision 14's rule).
  */
 
+import { withKey } from './bindings.js';
 import { el } from './dom.js';
 import { drawn, lineIcon } from './drawn.js';
 import { GROUP_COLOURS, groupColourHex } from '../model/layer-groups.js';
@@ -184,7 +185,7 @@ export function groupHeaderRow(options) {
     ),
     button(
       drawn('only'),
-      options.isolated ? 'Stop isolating (I)' : 'Isolate this group: dim everything else on the canvas (I)',
+      withKey(options.isolated ? 'Stop isolating' : 'Isolate this group: dim everything else on the canvas', 'isolate'),
       options.onIsolate,
       options.isolated ? ' is-on group-isolate' : ' group-isolate',
     ),

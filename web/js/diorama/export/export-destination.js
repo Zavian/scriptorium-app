@@ -60,6 +60,7 @@
  */
 
 import { safeSegment, safeFileName, safeProjectFileName, safeStackFileName, safeModelFileName, suggestProjectName, describeNameProblem } from './export-names.js';
+import { slugSegment } from './zaes-upload.js';
 
 export { safeSegment, safeFileName, safeProjectFileName, suggestProjectName, describeNameProblem };
 
@@ -217,13 +218,18 @@ export async function writeModelToServer({ project, fileName, blob }) {
 
 /**
  * Puts a model that is saved already on the table of the Tabletop Simulator open on this PC.
- * @returns {Promise<{ok: true, heard: boolean, replaced?: boolean, wide?: number, deep?: number} | {ok: false, error: string}>}
+ * With `to: 'zaes'` it is uploaded first, over the version that was there.
+ * @returns {Promise<{ok: true, heard: boolean, replaced?: boolean, wide?: number, deep?: number, shared: boolean} | {ok: false, error: string}>}
  */
-export async function putOnTable({ project, fileName }) {
+export async function putOnTable({ project, fileName, to = 'here' }) {
+  const shared = to === 'zaes';
+  const query = new URLSearchParams({ project, name: fileName });
+  // The end of a long name is what tells a terrain from a diorama.
+  if (shared) for (const [name, value] of Object.entries({ to, folder: slugSegment(project, 'project'), target: slugSegment(fileName.replace(/\.glb$/i, '').slice(-64), 'model') })) query.set(name, value);
   try {
-    const response = await fetch(`/api/tts/send?project=${encodeURIComponent(project)}&name=${encodeURIComponent(fileName)}`, { method: 'POST' });
+    const response = await fetch(`/api/tts/send?${query}`, { method: 'POST' });
     const body = await response.json().catch(() => ({}));
-    return response.ok ? body : { ok: false, error: body.error ?? `the app said ${response.status}` };
+    return response.ok ? { ...body, shared } : { ok: false, error: body.error ?? `the app said ${response.status}` };
   } catch (error) {
     return { ok: false, error: error.message };
   }

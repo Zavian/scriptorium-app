@@ -1,5 +1,6 @@
 /** right-click.js -- the right mouse button in Diorama: on a layer, its points and sides, a group, or the map. */
 
+import { keyOf } from '../../ui/bindings.js';
 import { renameRow } from '../../ui/rename.js';
 
 export function dioramaMenu({ canvas, store, tool, actions, hasMap, isolated, onSee, onStatus }) {
@@ -29,8 +30,8 @@ export function dioramaMenu({ canvas, store, tool, actions, hasMap, isolated, on
       !grouped && { id: 'back', text: 'Send to the bottom', run: orderTo(false) },
       '-',
       { id: 'group', text: 'Group', key: 'Ctrl+G', run: () => actions.groupSelection() },
-      { id: 'hide', text: 'Hidden', key: 'H', on: chosen.every((each) => each.hidden), run: () => actions.toggleSelectionHidden() },
-      one && { id: 'only', text: 'Show only this', key: 'I', on: isolated(), run: () => actions.toggleIsolate() },
+      { id: 'hide', text: 'Hidden', key: keyOf('hide'), on: chosen.every((each) => each.hidden), run: () => actions.toggleSelectionHidden() },
+      one && { id: 'only', text: 'Show only this', key: keyOf('isolate'), on: isolated(), run: () => actions.toggleIsolate() },
       one && { id: 'zoom', text: 'Zoom to it', run: () => actions.zoomToShape(shape.id) },
       '-',
       { id: 'delete', text: one ? 'Delete the layer' : `Delete all ${ids.length}`, key: 'Del', run: () => store.removeShapes([...ids]) },
@@ -49,8 +50,8 @@ export function dioramaMenu({ canvas, store, tool, actions, hasMap, isolated, on
     if (members.length) store.selectShapes(members.map((shape) => shape.id), members.at(-1).id);
     return [
       { id: 'rename', text: 'Rename', run: () => renameRow(`[data-group-id="${id}"]`) },
-      { id: 'only', text: 'Show only this', key: 'I', run: () => actions.toggleIsolateGroup(id) },
-      members.length > 0 && { id: 'hide', text: 'Hidden', key: 'H', on: members.every((shape) => shape.hidden), run: () => actions.toggleSelectionHidden() },
+      { id: 'only', text: 'Show only this', key: keyOf('isolate'), run: () => actions.toggleIsolateGroup(id) },
+      members.length > 0 && { id: 'hide', text: 'Hidden', key: keyOf('hide'), on: members.every((shape) => shape.hidden), run: () => actions.toggleSelectionHidden() },
       { id: 'ungroup', text: 'Ungroup', run: () => store.ungroup(id) },
       '-',
       members.length > 0 && { id: 'delete', text: 'Delete with its layers', key: 'Del', run: () => store.removeShapes(members.map((shape) => shape.id)) },
@@ -58,13 +59,13 @@ export function dioramaMenu({ canvas, store, tool, actions, hasMap, isolated, on
   }
 
   const onMap = ({ inList }) => [
-    !inList && { id: 'draw', text: 'Draw a layer', key: 'P', run: () => tool.startDrawing() },
-    !inList && { id: 'detect', text: 'Find a layer', key: 'D', run: () => tool.startDetecting() },
+    !inList && { id: 'draw', text: 'Draw a layer', key: keyOf('draw'), run: () => tool.startDrawing() },
+    !inList && { id: 'detect', text: 'Find a layer', key: keyOf('detect'), run: () => tool.startDetecting() },
     inList && { id: 'replace', text: 'Change the picture', run: () => actions.pickReplacementMap() },
     inList && { id: 'hide', text: 'Hidden', on: Boolean(store.source?.hidden), run: () => store.setSourceHidden(!store.source.hidden) },
     '-',
     { id: 'fit', text: 'See the whole map', key: 'Home', run: () => actions.fitMap() },
-    { id: 'see', text: 'See it in 3D', key: 'G', off: !store.shapes.length, run: onSee },
+    { id: 'see', text: 'See it in 3D', key: keyOf('model'), off: !store.shapes.length, run: onSee },
     '-',
     !inList && { id: 'undo', text: 'Undo', key: 'Ctrl+Z', off: !store.canUndo, run: () => actions.undoStep() },
     !inList && { id: 'redo', text: 'Redo', key: 'Ctrl+Shift+Z', off: !store.canRedo, run: () => actions.redoStep() },

@@ -13,6 +13,7 @@ Written on 29 December 2026, to carry on from on another PC. The code says what 
 
 - **Tauri and Rust, not Electron.** One small `.exe` with nothing to install. Heavy work moves to Rust piece by piece, each piece checked against the earlier result.
 - **The pages have no port.** They talk to Rust over the app's own `scriptorium://` scheme, so no website can reach it.
+- **Keys and the order of the bar are in `web/js/ui/bindings.js` and nowhere else.** Ask it for a letter (`keyOf`, `withKey`), never write one in a title or a menu. `actionOf(event)` says what a press is for, and gives nothing while something is being written. `tests/keys.js` types a sentence into a page with every letter in it bound to a tool.
 - **The UI is one frame for all tools:** the picture fills the window and panels float over it. It came from three directions in `design/`: the layout of A, the lettering and icons of C, the side view of B. Dark calm panels; the strong colour of a tool is only for what is chosen, the main button and icons. Sized for 1920 x 1080.
 - **The top of the window is ours** (`web/js/ui/window-bar.js`). The strip is `app-region: drag`, which makes it a real Windows title bar: dragging, double-click and right-click are Windows' own. `--bar` in `ui.css` is its height, and 0 in a browser.
 - **Minis on slopes:** a map in the game has to have a non-convex collider, and pieces tip over on even a small slope. A script on the map (`crates/core/src/tts-minis.lua`) keeps them upright.
@@ -58,10 +59,25 @@ node tests/terrain.js
 - `diorama` compares with layers cut by hand. Copy `docs/diorama-reference/` of the older repository to `docs/diorama-reference/` in the test folder.
 - `handouts` uses a stand-in for the free fonts. Start the server with the two addresses in `tests/lib/font-library.js`.
 - To try the app without touching your own work, set `SCRIPTORIUM_HOME` to an empty folder first.
+- To see what the user sees: they turn on "Claude can look along" under File and settings, then `node tools/look.js`. `run` and `devtools` in the same script try things in the open window. It is their work, so change nothing they did not ask for.
+- `app` opens a copy of the debug build (`cargo build -p scriptorium`, then `node tests/app.js`), with a stand-in for GitHub. It moves the work to another folder and installs an update. A debug build only looks for updates at `SCRIPTORIUM_UPDATES`.
+
+## A new version
+
+1. Raise `version` in `Cargo.toml` and run a build, so `Cargo.lock` has it too.
+2. Write what is new in `CHANGELOG.md`, for the people who use it.
+3. Push a tag like `v0.2.0`. GitHub builds it, and stops when the changelog or the version does not match. Every app that is open or started after that says so within the hour.
+
+- The app only installs `scriptorium.exe` from this repository's releases, and only when it has the checksum GitHub gives. The file is not signed, so whoever can publish a release here can update everyone.
+- Version 0.1.0 does not look for updates, so its users download once by hand.
+
+## The folder with the work
+
+`src-tauri/src/place.rs`. The pages' storage is WebView2's, which holds on to its folder as long as there is a window. So the window closes, the folder is copied, and a window opens on the new one; the app keeps running. `place.json` in the app's own folder says which folder it is. When that folder is away (a drive that is not connected) the app opens on its own folder and says so.
 
 ## Not tried yet
 
-- A real upload to zaes.dev. It was only tested against a stand-in.
+- A real upload to zaes.dev, and TTS opening a model from a link. It was tested against a copy of the service on the same PC and a stand-in for TTS. A debug build uploads to the address in `SCRIPTORIUM_ZAES`.
 - Whether players on other PCs see what was sent, after an upload.
 - Two copies of the app open at once.
 - Windows' snap menu when resting on the maximise button. Dragging to an edge is Windows' own and should do the same.

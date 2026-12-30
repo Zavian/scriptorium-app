@@ -78,7 +78,7 @@ export function createPreview3d({ host, getSource, getShapes, renderLayer, rende
       note.classList.toggle('is-problem', isProblem);
       note.textContent = text;
     };
-    const sendButton = model && createSendButton({ id: 'model-send', disabled: true, send: () => sendModel(built), say });
+    const sendButton = model && createSendButton({ id: 'model-send', disabled: true, send: (to) => sendModel(built, to), say });
     const overlay = el(
       'div',
       { class: 'preview3d', role: 'dialog', 'aria-modal': 'true', 'aria-label': model ? '3D model' : '3D preview' },

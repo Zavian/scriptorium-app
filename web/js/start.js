@@ -5,6 +5,8 @@ import { el } from './ui/dom.js';
 import { APPS, openAnywhere, pickFile } from './ui/frame.js';
 import { PAGES, openLook, openName, sendFile } from './ui/recent.js';
 import { button } from './ui/parts.js';
+import { openPlace, placeReady } from './ui/place.js';
+import { openNews } from './ui/updates.js';
 import './ui/right-click.js';
 import './ui/size.js';
 
@@ -32,7 +34,8 @@ const card = ({ id, name, about }) => {
 document.body.append(el('main', { class: 'start' },
   el('div', { class: 'between' }, el('h1', { class: 'title', text: 'What are we making?' }), button({ id: 'start-file', text: 'Open a file', line: 'open', main: true, onClick: pickFile })),
   el('div', { class: 'start-cards' }, APPS.map(card)),
-  el('p', { class: 'start-drop', text: 'Or drop a map anywhere on this window.' })));
+  el('div', { class: 'between' }, el('p', { class: 'start-drop', text: 'Or drop a map anywhere on this window.' }),
+    el('div', { class: 'row is-loose' }, placeReady && button({ id: 'start-place', text: 'Your folder', title: 'Where your work is kept', line: 'folder', onClick: openPlace }), button({ id: 'start-news', text: 'What’s new', line: 'star', onClick: openNews })))));
 document.querySelector('.start-card .is-main').focus({ preventScroll: true });
 
 const carriesFile = (event) => event.dataTransfer?.types.includes('Files');

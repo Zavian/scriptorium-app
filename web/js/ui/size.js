@@ -4,19 +4,20 @@
  */
 
 const KEY = 'scriptorium.ui-size';
-export const SIZES = Object.freeze([['0.85', 'Small'], ['1', 'Normal'], ['1.2', 'Big'], ['1.4', 'Huge']]);
+/** In percent. Kept as a part of 1. */
+export const SIZE = Object.freeze({ min: 70, max: 140 });
 
 export function uiSize() {
-  const kept = localStorage.getItem(KEY);
-  return SIZES.some(([value]) => value === kept) ? kept : '1';
+  const kept = Math.round(Number(localStorage.getItem(KEY)) * 100);
+  return kept >= SIZE.min && kept <= SIZE.max ? kept : 100;
 }
 
 export function setUiSize(value) {
-  localStorage.setItem(KEY, value);
+  localStorage.setItem(KEY, String(value / 100));
   apply();
 }
 
 function apply() {
-  document.documentElement.style.setProperty('--ui-size', uiSize());
+  document.documentElement.style.setProperty('--ui-size', uiSize() / 100);
 }
 apply();

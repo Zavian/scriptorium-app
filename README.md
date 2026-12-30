@@ -56,7 +56,10 @@ Windows may warn you the first time, because the app is not signed: choose "More
 
 **Send to TTS** puts a terrain, a 3D diorama or a handout on the table of the game that is open on your PC. Send it again and it is replaced where it lies. Minis stand upright on slopes, too.
 
-Only you see it until you upload it in the game (Modding, Cloud Manager). Handouts can go to an image host first, with your own key for upload.zaes.dev (the cog, "zaes.dev key"); the app keeps that key in its own data folder.
+It asks which way:
+
+- **Local copy**: the file stays on your PC and only you see it. You can still upload it in the game later (Modding, Cloud Manager).
+- **Upload to zaes.dev**: your players see it too. Sending again replaces the version that was there. This needs your own key for upload.zaes.dev (the cog, "zaes.dev key"), which the app keeps in its own data folder.
 
 ## Let Claude help
 
@@ -67,6 +70,8 @@ claude mcp add --scope user scriptorium -- "D:\path\to\scriptorium.exe" --mcp
 ```
 
 It works on your PC only, and no website can use it.
+
+Something looks off, in any of the tools? Turn on **Claude can look along** under File and settings. Claude then sees the window as you have it and what went wrong in it, and can try things out in it. It stays off until you turn it on.
 
 ## Build it
 
@@ -84,11 +89,16 @@ The app is then `target/release/scriptorium.exe`. You can copy it anywhere. It u
 
 | | |
 |---|---|
-| Exports | `Documents\Scriptorium\exports`, until you choose another folder |
+| Layers and models you save | `Documents\Scriptorium\exports`, until you choose another folder |
 | Settings, fonts you added, work in progress | the app's own data folder, `dev.scriptorium.app` |
-| Everything in one folder instead | set `SCRIPTORIUM_HOME` to that folder |
 
-Only uploading, and getting more fonts, need the internet.
+Work, settings and fonts can go to a folder of your own: **File and settings**, then **Where your work is kept**. It is copied there while the app is open, and the old folder keeps its copy. Layers and models are then saved in `exports` in that folder. Your zaes.dev key stays in the app's own folder.
+
+## New versions
+
+The app tells you when there is one, shows what is in it, and installs it when you press the button. [CHANGELOG.md](CHANGELOG.md) has all of them.
+
+Only uploading, getting more fonts and new versions need the internet.
 
 ## How it is put together
 

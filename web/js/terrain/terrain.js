@@ -20,8 +20,9 @@ import { createPreview3d } from '../diorama/ui/preview-3d.js';
 import { downloadBlob } from '../export/export-png.js';
 import { createAutosave } from '../storage/autosave.js';
 import { storageProblem } from '../storage/idb.js';
-import { createFrame, createToolBar } from '../ui/frame.js';
-import { createSync, enable, note, slider, toggle } from '../ui/parts.js';
+import { actionOf, isTyping, keyOf, numberOf, withKey } from '../ui/bindings.js';
+import { createFrame, createToolBar, toolLetters } from '../ui/frame.js';
+import { createSync, enable, note, roundButton, slider, toggle } from '../ui/parts.js';
 import { createSendButton } from '../ui/send-button.js';
 import { keepLook, takeFile } from '../ui/recent.js';
 import { setRightClick } from '../ui/right-click.js';
@@ -29,12 +30,13 @@ import { keepFullTextInTitle } from '../ui/status-label.js';
 import { createAreas, drawSnap } from './areas.js';
 import { createField, itemsFromLayers, MAX_HEIGHT, stretchItems } from './field.js';
 import { DEFAULT_LIGHT, lightTerrain, normaliseLight } from './light.js';
+import { createGizmo } from './gizmo.js';
 import { createMapBox } from './map-box.js';
 import { buildTerrainModel, DETAIL } from './model.js';
 import { createPanel, hintFor, OVERLAYS, TOOLS } from './panel.js';
 import { KINDS, isTint } from './rock.js';
 import { readTerrain, terrainFromFile, terrainToFile, writeTerrain } from './storage.js';
-import { INSET_MAX, SIZE, TOOL_SETTINGS, freeName, holding, newVariable, readSetting, readVariables, settingTo, tidy, valueOf } from './variables.js';
+import { INSET_MAX, SIZE, TOOL_SETTINGS, changed, holding, newVariable, readSetting, readVariables, settingTo, valueOf, without } from './variables.js';
 import { CORNERS, FORM_KEYS, PRESETS, PLAIN, arrowOf, RISE, climbs, formOf, hasArrow, readForm, stepsOf, wayUp, cornersOfCircle, ringAround } from './shapes.js';
 import { SIDE_NAMES, createSideView } from './side-view.js';
 import { terrainMenu } from './right-click.js';
@@ -52,13 +54,15 @@ const SNAP = 14;
 const LINE_SNAP_MAX = 40;
 const FONT = "'Bricolage Grotesque', 'Segoe UI', sans-serif";
 
-const DEFAULTS = { tool: 'round', height: 3, size: 400, fade: 40, inset: 0, overlay: 'off', opacity: 70, raised: true, points: DETAIL.default, magnet: 'any', sides: 'rock', tint: null, inward: 0, links: {}, sideView: false, sideFrom: 'south', preset: 'free', radius: 150, corners: 6, ...PLAIN };
+const DEFAULTS = { tool: 'round', height: 3, size: 400, fade: 40, inset: 0, overlay: 'off', opacity: 70, raised: true, points: DETAIL.default, magnet: 'any', sides: 'rock', tint: null, inward: 0, links: {}, locked: false, trace: false, sideView: false, sideFrom: 'south', preset: 'free', radius: 150, corners: 6, ...PLAIN };
 const state = { ...DEFAULTS, light: { ...DEFAULT_LIGHT }, model: { ...DEFAULT_MODEL } };
 
 let source = null;
 let field = null;
 let destination = { available: false };
 let hover = null; // {sx, sy, x, y, inside}
+/** What the pointer is over: the 'map', 'beside' it, or the 'sky', where there is no ground and `hover` is the last place that had some. */
+let over = 'map';
 let gesture = null;
 /** The next drag across the selected outline draws which way is up. */
 let aiming = false;
@@ -66,7 +70,8 @@ let outline = [];
 /** A rectangle, circle or polygon between its two clicks: `from`, and its `ring` once the pointer has moved. */
 let shape = null;
 let slopeLine = null;
-let flatHeld = false;
+/** Which key shows it flat while it is down. */
+let flatHeld = null;
 let spaceHeld = false;
 let hasHeights = false;
 /** The heights the magnet can be set to. */
@@ -89,7 +94,7 @@ const view = createView(canvas, {
   },
 });
 
-const areas = createAreas({ getField: () => field, view });
+const areas = createAreas({ getField: () => field, view, isTracing: () => state.trace });
 /** Outlines are there to be changed in these two; the brushes paint over them unbothered. */
 const draws = () => state.tool === 'outline';
 const showsAreas = () => state.tool === 'edit' || draws();
@@ -98,11 +103,12 @@ function renderNow() {
   queued = false;
   if (!view) return;
   const uses = TOOLS[state.tool].uses;
-  const brush = hover && field && uses.includes('size') && !['look', 'slide'].includes(gesture?.kind) ? { x: (gesture?.at ?? hover).x, y: (gesture?.at ?? hover).y, radius: state.size / 2, fade: uses.includes('fade') ? state.fade / 100 : 0, square: state.tool === 'square' } : null;
+  const brush = hover && field && over !== 'sky' && uses.includes('size') && !['look', 'slide'].includes(gesture?.kind) ? { x: (gesture?.at ?? hover).x, y: (gesture?.at ?? hover).y, radius: state.size / 2, fade: uses.includes('fade') ? state.fade / 100 : 0, square: state.tool === 'square' } : null;
   const colours = state.overlay === 'both' || state.overlay === 'colours';
-  view.draw({ overlay: state.opacity / 100, style: colours ? 1 : 0, brush });
+  view.draw({ overlay: state.opacity / 100, style: colours ? 1 : 0, brush, plain: state.trace });
   drawOverlay();
   mapBox.draw(canvas.clientWidth, canvas.clientHeight);
+  gizmo.draw();
 }
 
 /** What is written over the terrain rather than on it: numbers, outlines, the slope line. */
@@ -116,6 +122,7 @@ function drawOverlay() {
   if (!field) return;
   if (state.overlay === 'numbers' || state.overlay === 'both') drawNumbers(ctx, width, height);
   if (showsAreas()) areas.draw(ctx);
+  else if (state.trace) areas.drawLines(ctx);
   if (gesture?.kind === 'box' && gesture.moving) drawBox(ctx, gesture.from, gesture.to);
   if (gesture?.kind === 'resize') drawBrushSize(ctx);
   if (outline.length) {
@@ -246,6 +253,19 @@ const unitPixels = () => ((source?.width ?? 1) / state.model.width) * state.mode
 /** The same along the ground, where Height × plays no part. */
 const flatPixels = () => (source?.width ?? 1) / state.model.width;
 
+/** The ground stands up unless that is off, or it is being traced or shown flat for a moment. */
+const showRaised = () => view.setRaised(state.raised && !state.trace && !flatHeld);
+
+/** How the map was turned before it was traced, to go back to. */
+let beforeTrace = null;
+function turnToTrace() {
+  const { tilt, turn } = view.camera;
+  if (state.trace) beforeTrace ??= { tilt, turn };
+  const to = state.trace ? { tilt: 90, turn: 0 } : beforeTrace;
+  if (!state.trace) beforeTrace = null;
+  if (to && field) view.glide(() => view.look(to));
+}
+
 function change(patch) {
   if ((patch.tool && patch.tool !== state.tool) || patch.preset) {
     outline = [];
@@ -263,7 +283,8 @@ function change(patch) {
   if (patch.model || patch.light) relightSoon();
   if ('sideView' in patch) side.show(state.sideView);
   else if ('sideFrom' in patch) side.draw();
-  if ('raised' in patch) view.setRaised(state.raised && !flatHeld);
+  if ('raised' in patch || 'trace' in patch) showRaised();
+  if ('trace' in patch) turnToTrace();
   sync.update();
   updateCursor();
   requestRender();
@@ -406,7 +427,7 @@ function setStatus(text, { stay = false, ms = 6000 } = {}) {
 }
 
 const settings = () => {
-  const { x, y, distance, tilt, turn } = view.camera;
+  const { x, y, distance, tilt, turn } = { ...view.camera, ...beforeTrace };
   return { ...state, variables: field?.variables ?? [], view: { x, y, distance, tilt, turn } };
 };
 
@@ -427,6 +448,9 @@ function readSettings(raw) {
     raised: raw?.raised !== false,
     sides: KINDS.includes(raw?.sides) ? raw.sides : 'rock',
     tint: isTint(raw?.tint) ? raw.tint : null,
+    locked: raw?.locked === true,
+    // It opens as it is, not as something to trace.
+    trace: false,
     sideView: raw?.sideView === true,
     sideFrom: SIDE_NAMES.includes(raw?.sideFrom) ? raw.sideFrom : 'south',
     ...readForm({ rise: raw?.rise, tread: raw?.tread }),
@@ -455,7 +479,8 @@ function openTerrain(nextSource, items = [], raw = null) {
   side.show(state.sideView);
   view.setTerrain(field, source.image);
   view.setUnit(unitPixels(), flatPixels());
-  view.setRaised(state.raised);
+  beforeTrace = null;
+  showRaised();
   const at = raw?.view;
   if (at && Object.values(at).every(Number.isFinite)) view.look(at);
   heightsChanged(null, { final: true });
@@ -626,7 +651,9 @@ const actions = {
     change({ ...(link && settingTo(key, valueOf(link, variable), state)), links: { [key]: link } });
   },
   saveVariable(key, name) {
-    const variable = newVariable(name, readSetting(key, state), field.variables);
+    // Something a little over a variable is saved as just that, and follows it.
+    const from = state.links[key]?.offset ? state.links[key] : null;
+    const variable = { ...newVariable(name, readSetting(key, state), field.variables), ...(from && { from }) };
     const area = showsAreas() && areas.selected;
     // Making it and linking it are one step.
     field.setVariables([...field.variables, variable], area && !TOOL_SETTINGS.includes(key) ? new Map([[area.id, { links: { ...linksOf(area), [key]: { id: variable.id, offset: 0 } } }]]) : undefined);
@@ -642,30 +669,30 @@ const actions = {
     variablesChanged(null, true);
     return variable.id;
   },
-  /** @param {*} [merge] Changes in a row with the same one are a single undo step. */
-  setVariable(id, { name, value }, merge = null) {
-    const old = field.variables.find((one) => one.id === id);
-    const next = { ...old, ...(name !== undefined && { name: freeName(name, field.variables, id) }), ...(value !== undefined && { value: tidy(value) }) };
+  /** @param {Object} patch As `changed` in variables.js has it. @param {*} [merge] Changes in a row with the same one are a single undo step. */
+  setVariable(id, patch, merge = null) {
+    const next = changed(field.variables, id, patch);
+    const moved = new Map(next.filter((one, i) => one.value !== field.variables[i].value).map((one) => [one.id, one]));
     const patches = new Map();
-    if (next.value !== old.value) {
+    if (moved.size) {
       for (const area of field.areas) {
         const links = linksOf(area);
-        const keys = Object.keys(links).filter((key) => links[key].id === id);
+        const keys = Object.keys(links).filter((key) => moved.has(links[key].id));
         if (!keys.length) continue;
         let now = settingsOf(area);
-        for (const key of keys) now = { ...now, ...settingTo(key, valueOf(links[key], next), now) };
+        for (const key of keys) now = { ...now, ...settingTo(key, valueOf(links[key], moved.get(links[key].id)), now) };
         const { inward, inset, height, form, rise, tread, crown } = now;
         const stepped = keys.includes('inward') ? steppedIn(area, inward) : {};
         patches.set(area.id, { ...stepped, links, height, form, rise, tread, crown, ...(keys.includes('inset') && { slope: inset }) });
       }
     }
-    const free = Object.keys(state.links).filter((key) => state.links[key].id === id);
-    const box = field.setVariables(field.variables.map((one) => (one === old ? next : one)), patches, merge);
-    for (const key of areas.selected ? free.filter((one) => TOOL_SETTINGS.includes(one)) : free) Object.assign(state, settingTo(key, valueOf(state.links[key], next), state));
+    const free = Object.keys(state.links).filter((key) => moved.has(state.links[key].id));
+    const box = field.setVariables(next, patches, merge);
+    for (const key of areas.selected ? free.filter((one) => TOOL_SETTINGS.includes(one)) : free) Object.assign(state, settingTo(key, valueOf(state.links[key], moved.get(state.links[key].id)), state));
     variablesChanged(patches.size ? box : null);
   },
   removeVariable(id) {
-    field.setVariables(field.variables.filter((one) => one.id !== id));
+    field.setVariables(without(field.variables, id));
     variablesChanged(null, true);
   },
   /** Battlements on the selected outline, on or off, a little under one square to a merlon. */
@@ -725,14 +752,14 @@ const actions = {
     return result;
   },
 
-  pressSend: () => byId('tool-send').press(),
+  pressSend: (to) => byId('tool-send').press(to),
 
   /** Saves the model and puts it on the table in TTS. */
-  async sendModel(built = null) {
+  async sendModel(built = null, to = 'here') {
     const saved = await actions.saveModel(built);
     if (!saved?.ok) return saved ?? { ok: false, error: 'there is no map yet' };
-    setStatus('Waiting for TTS…', { stay: true });
-    return putOnTable(saved);
+    setStatus(to === 'zaes' ? 'Uploading, then TTS…' : 'Waiting for TTS…', { stay: true });
+    return putOnTable({ ...saved, to });
   },
 };
 
@@ -752,10 +779,18 @@ const buildModel = () => buildTerrainModel({ field, source, model: state.model, 
 const sync = createSync();
 const { watch } = sync;
 const pickTool = (id) => (id === 'variables' ? panel.toggleVariables() : change({ tool: id }));
+const traceButton = roundButton({ line: 'wire', id: 'view-trace', label: 'Tracing view', disabled: true, onClick: () => change({ trace: !state.trace }) });
+watch(() => {
+  traceButton.disabled = !field;
+  traceButton.classList.toggle('is-on', state.trace);
+  traceButton.setAttribute('aria-pressed', String(state.trace));
+  traceButton.title = withKey(state.trace ? 'Back to the raised map' : 'Tracing view: the drawing flat, and outlines as lines', 'trace');
+});
 const frame = createFrame({
   tool: 'terrain',
-  main: createSendButton({ id: 'tool-send', disabled: true, send: () => actions.sendModel(), say: (text) => setStatus(text, { ms: 15000 }) }),
-  also: { id: 'tool-save-model', text: '3D model', icon: 'solid', title: 'Look round the finished model, set its size and save it (G)', disabled: true, onClick: actions.seeModel },
+  extra: traceButton,
+  main: createSendButton({ id: 'tool-send', disabled: true, send: (to) => actions.sendModel(null, to), say: (text) => setStatus(text, { ms: 15000 }) }),
+  also: { id: 'tool-save-model', text: '3D model', icon: 'solid', title: 'Look round the finished model, set its size and save it', does: 'model', disabled: true, onClick: actions.seeModel },
   menu: [
     { id: 'tool-load-map', text: 'Load a map', line: 'fit' },
     { id: 'menu-diorama', text: 'Use my Diorama map', line: 'copy' },
@@ -765,18 +800,18 @@ const frame = createFrame({
     { id: 'terrain-reset', text: 'Flatten everything', line: 'minus', title: 'Put the whole map back to 0. You can undo it.' },
     { id: 'menu-example', text: 'Try the example map', line: 'star' },
   ],
-  keys: [
-    ['Tools', [['1 to 9', 'The tools, from left to right'], ['0', 'Variables'], ['V P B S X R E C I', 'The same tools by letter'], ['Shift', 'Paints 0'], ['Enter', 'Fills the outline you are drawing'], ['Backspace', 'Takes back its last point'], ['Esc', 'Stops what you are doing']]],
+  keys: () => [
+    ['Tools', [['1 to 0', 'The tools, from left to right'], [toolLetters(), 'The same tools by letter'], ['Shift', 'Paints 0'], ['Enter', 'Fills the outline you are drawing'], ['Backspace', 'Takes back its last point'], ['Esc', 'Stops what you are doing']]],
     ['Brush', [['Alt + right drag', 'Sideways for size, up and down for fade'], ['[ and ]', 'Smaller and bigger'], ['{ and }', 'Softer and harder']]],
-    ['Outlines', [['Drag', 'Selects all that is inside the box'], ['Shift + click', 'Adds one, or takes it out'], ['A', 'Stands it on the face you click next'], ['N', 'Gives it the height of the outline you click next'], ['Ctrl + D', 'Duplicate, 1 higher'], ['Delete', 'Deletes the point under the pointer, or the outline'], ['M', 'Snapping on and off'], ['Ctrl while dragging', 'No snapping this once']]],
-    ['Looking round', [['Right drag', 'Turns and tilts'], ['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map from above'], ['T', 'The whole map, tilted'], ['F, held', 'Flat for a moment'], ['H', 'Side view'], ['L', 'Light'], ['G', 'The finished 3D model']]],
+    ['Outlines', [['Drag', 'Selects all that is inside the box'], ['Shift + click', 'Adds one, or takes it out'], [keyOf('stand'), 'Stands it on the face you click next'], [keyOf('match'), 'Gives it the height of the outline you click next'], ['Ctrl + D', 'Duplicate, 1 higher'], ['Delete', 'Deletes the point under the pointer, or the outline'], [keyOf('magnet'), 'Snapping on and off'], ['Ctrl while dragging', 'No snapping this once']]],
+    ['Looking round', [['Right drag', 'Turns and tilts'], ['Wheel', 'Zooms'], ['Space or middle button', 'Slides the map'], ['Home', 'The whole map from above'], [keyOf('tilt'), 'The whole map, tilted'], [keyOf('flat') && `${keyOf('flat')}, held`, 'Flat for a moment'], [keyOf('side'), 'Side view'], [keyOf('light'), 'Light'], [keyOf('lock'), 'Locks the view. The right button slides then'], [keyOf('trace'), 'Tracing view'], [keyOf('model'), 'The finished 3D model']]],
     ['File', [['Ctrl + Z', 'Undo'], ['Ctrl + Shift + Z', 'Redo'], ['Ctrl + S', 'Saves a copy']]],
   ],
 });
 const panel = createPanel({ host: document.body, state, change, actions, sync });
 const tools = createToolBar({
   watch,
-  tools: [...Object.entries(TOOLS).map(([id, { icon, name, key }]) => ({ id, icon, name, key })), { id: 'variables', icon: 'variable', name: 'Variables', title: 'Variables: numbers with a name', apart: true }],
+  tools: [...Object.entries(TOOLS).map(([id, { icon }]) => ({ id, icon })), { id: 'variables', icon: 'variable', title: 'Variables: numbers with a name', apart: true }],
   isOn: (id) => (id === 'variables' ? panel.variablesOpen() : state.tool === id),
   pick: pickTool,
   hint: () => hintFor(state, areas.selected, { many: areas.ids.length, placing: areas.placing?.kind }),
@@ -796,6 +831,13 @@ const side = createSideView({
   settled: () => heightsChanged(null, { final: true }),
   onClose: () => change({ sideView: false }),
 });
+const gizmo = createGizmo({
+  host: document.body, view, watch,
+  isShown: () => Boolean(field) && !state.trace,
+  isLocked: () => state.locked,
+  onLock: () => change({ locked: !state.locked }),
+  onTurned: touched,
+});
 const mapBox = createMapBox({
   host: document.body, view, watch, getSource: () => source,
   onSide: () => change({ sideView: !state.sideView }),
@@ -813,7 +855,7 @@ const preview = createPreview3d({
   getModelSettings: () => state.model,
   setModelSettings: (patch) => change({ model: normaliseModel({ ...state.model, ...patch }) }),
   saveModel: (built) => actions.saveModel(built),
-  sendModel: (built) => actions.sendModel(built),
+  sendModel: (built, to) => actions.sendModel(built, to),
   modelControls: ({ watch: watchModel, rebuild }) => [
     slider({ watch: watchModel, label: 'Points', id: 'terrain-points', read: () => state.points, write: (points) => change({ points }), done: rebuild, min: DETAIL.min, max: DETAIL.max, step: 500, title: 'TTS advises under 25,000.' }),
     note('More points follow your edges closer and make a bigger file.'),
@@ -904,7 +946,7 @@ canvas.addEventListener('pointerdown', (event) => {
   if (event.button === 2 && (event.shiftKey || event.altKey) && hover && TOOLS[state.tool].uses.includes('size')) {
     // As in Photoshop: sideways for the size, up and down for how soft it is.
     gesture = { kind: 'resize', last, at: hover, size: state.size, fade: state.fade };
-  } else if (event.button === 2) gesture = { kind: 'look', last };
+  } else if (event.button === 2) gesture = { kind: state.locked || state.trace ? 'slide' : 'look', last };
   else if (event.button === 1 || spaceHeld) gesture = { kind: 'slide', last };
   else if (event.button === 0) press(event);
   updateCursor();
@@ -912,7 +954,7 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 /** The round buttons by the height, and what pointing at them says. */
-const WAITS = new Map([['match', 'Same height as another outline: then click that one (N)'], ['stand', 'Stand it on: then click a face (A)']]);
+const WAITS = new Map([['match', 'Same height as another outline: then click that one'], ['stand', 'Stand it on: then click a face']]);
 
 function press(event) {
   const at = point(event);
@@ -1003,12 +1045,15 @@ canvas.addEventListener('pointermove', (event) => {
   }
   // A quick stroke arrives as several points in one event.
   const events = gesture ? event.getCoalescedEvents?.() ?? [] : [];
+  const before = over;
   for (const each of events.length ? events : [event]) {
     const at = point(each);
+    over = !at ? 'sky' : at.inside ? 'map' : 'beside';
     if (!at) continue;
     hover = { ...at, free: event.ctrlKey };
     if (gesture?.kind === 'paint') paint(at);
   }
+  if (over !== before) updateCursor();
   if (gesture?.kind === 'slope' && hover) {
     slopeLine = [gesture.at, hover];
     heightsChanged(field.slope(gesture.at, hover, { size: state.size, fade: state.fade / 100 }));
@@ -1117,9 +1162,11 @@ canvas.addEventListener('wheel', (event) => {
 
 function updateCursor() {
   const moving = gesture?.kind === 'look' || gesture?.kind === 'slide';
-  const over = showsAreas() && !outline.length && !shape && !areas.placing ? { point: 'move', edge: 'copy', turn: 'crosshair', inside: 'move', lift: 'ns-resize', stand: 'pointer', match: 'pointer' }[areas.hot?.kind] ?? (areas.near ? 'pointer' : null) : null;
-  canvas.title = (over && WAITS.get(areas.hot?.kind)) || '';
-  canvas.style.cursor = moving ? 'grabbing' : spaceHeld ? 'grab' : aiming || areas.placing ? 'crosshair' : over ? over : state.tool === 'edit' ? 'default' : TOOLS[state.tool].uses.includes('size') ? 'none' : 'crosshair';
+  const part = showsAreas() && !outline.length && !shape && !areas.placing ? { point: 'move', edge: 'copy', turn: 'crosshair', inside: 'move', lift: 'ns-resize', stand: 'pointer', match: 'pointer' }[areas.hot?.kind] ?? (areas.near ? 'pointer' : null) : null;
+  // On the map a brush is its ring. Off it there is no ring, so the pointer shows instead.
+  const ringed = TOOLS[state.tool].uses.includes('size') && over === 'map';
+  canvas.title = part && WAITS.has(areas.hot?.kind) ? withKey(WAITS.get(areas.hot.kind), areas.hot.kind) : '';
+  canvas.style.cursor = moving ? 'grabbing' : spaceHeld ? 'grab' : aiming || areas.placing ? 'crosshair' : part ? part : state.tool === 'edit' ? 'default' : ringed ? 'none' : 'crosshair';
 }
 
 // --- areas ----------------------------------------------------------------------------
@@ -1216,13 +1263,12 @@ function finishOutline(zero = false) {
   const ring = outline;
   outline = [];
   const settled = fillArea(ring, zero);
-  setStatus(settled ? `Filled. ${SETTLED}` : 'Filled. Press 1 to reshape it, or to make it a ramp, stairs or a roof.');
+  setStatus(settled ? `Filled. ${SETTLED}` : `Filled. Press ${numberOf('edit')} to reshape it, or to make it a ramp, stairs or a roof.`);
 }
 
 // --- the keyboard -----------------------------------------------------------------------
 
 let lastMagnet = 'any';
-const typing = (target) => target instanceof HTMLElement && target.matches('input:not([type=range]):not([type=checkbox]), select, textarea');
 
 window.addEventListener('keydown', (event) => {
   if (document.querySelector('.preview3d, .modal-veil, .switcher')) return;
@@ -1231,7 +1277,7 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  if (typing(event.target)) return;
+  if (isTyping(event.target)) return;
   const command = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (command) {
@@ -1244,13 +1290,14 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (event.altKey || !field) return;
+  const does = actionOf(event);
   // Over the map Space slides, even when the last click left a button with the focus.
   if (event.key === ' ' && (hover || event.target === document.body)) {
     spaceHeld = true;
     updateCursor();
-  } else if (key === 'f') {
-    flatHeld = true;
-    view.setRaised(false);
+  } else if (does === 'flat') {
+    flatHeld = event.code;
+    showRaised();
   } else if (event.key === 'Escape') cancel();
   else if (shape && event.key === 'Enter') finishShape(event.shiftKey);
   else if (outline.length && event.key === 'Enter') finishOutline(event.shiftKey);
@@ -1261,27 +1308,28 @@ window.addEventListener('keydown', (event) => {
     else actions.deleteArea();
   } else if (event.key === '{' || event.key === '}') change({ fade: Math.min(100, Math.max(0, (Math.round(state.fade / 25) + (event.key === '{' ? 1 : -1)) * 25)) });
   else if (event.key === '[' || event.key === ']') change({ size: Math.round(Math.min(SIZE.max, Math.max(SIZE.min, state.size * (event.key === ']' ? 1.15 : 1 / 1.15)))) });
-  else if (key === 'm' && showsAreas()) {
+  else if (does === 'magnet' && showsAreas()) {
     if (state.magnet !== 'off') lastMagnet = state.magnet;
     change({ magnet: state.magnet === 'off' ? lastMagnet : 'off' });
     setStatus(state.magnet === 'off' ? 'Magnet off.' : state.magnet === 'any' ? 'Magnet on: the nearest ledge.' : `Magnet on: ledges at ${state.magnet} only.`);
-  } else if (key === 't') tilt();
+  } else if (does === 'tilt') tilt();
   else if (event.key === 'Home') view.glide(view.fit);
-  else if (key === 'g') actions.seeModel();
-  else if (key === 'a' && areas.selected) actions.placeArea();
-  else if (key === 'n' && areas.selected) actions.matchArea();
-  else if (key === 'h') change({ sideView: !state.sideView });
-  else if (key === 'l') panel.showLight();
+  else if (does === 'model') actions.seeModel();
+  else if (does === 'stand' && areas.selected) actions.placeArea();
+  else if (does === 'match' && areas.selected) actions.matchArea();
+  else if (does === 'side') change({ sideView: !state.sideView });
+  else if (does === 'light') panel.showLight();
+  else if (does === 'lock') change({ locked: !state.locked });
+  else if (does === 'trace') change({ trace: !state.trace });
   else {
-    const tool = tools.byNumber(event) ?? Object.keys(TOOLS).find((id) => TOOLS[id].key.toLowerCase() === key);
-    if (!tool || gesture) return;
-    pickTool(tool);
+    if (gesture || !(does === 'variables' || does in TOOLS)) return;
+    pickTool(does);
   }
   event.preventDefault();
   requestRender();
 });
 window.addEventListener('keyup', (event) => {
-  if (event.key.toLowerCase() === 'f' && flatHeld) letGo();
+  if (flatHeld && event.code === flatHeld) letGo();
   if (event.key === ' ') {
     spaceHeld = false;
     updateCursor();
@@ -1292,8 +1340,8 @@ window.addEventListener('blur', letGo);
 function letGo() {
   spaceHeld = false;
   if (!flatHeld) return;
-  flatHeld = false;
-  view.setRaised(state.raised);
+  flatHeld = null;
+  showRaised();
 }
 
 function cancel() {
@@ -1336,7 +1384,10 @@ function cancel() {
   heightsChanged(box, { final: true });
 }
 
-const tilt = () => view.glide(() => view.fit({ tilt: 42, turn: -24 }));
+const tilt = () => {
+  if (state.trace) change({ trace: false });
+  view.glide(() => view.fit({ tilt: 42, turn: -24 }));
+};
 
 // --- the bar, files and starting ------------------------------------------------------------
 

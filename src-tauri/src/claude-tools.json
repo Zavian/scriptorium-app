@@ -522,5 +522,53 @@
    "properties": {},
    "additionalProperties": false
   }
+ },
+ {
+  "name": "look_at_app",
+  "description": "What the user has on screen in Scriptorium right now, in any of its tools: a picture of the whole window, which page it is, and what went wrong since it was opened. Only when the user has turned on looking along.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "run_in_app",
+  "description": "Runs JavaScript in the page that is open and gives back what it returns. For finding out how things are while working on the app: window.terrain, window.diorama and window.scriptorium (Handouts) hold each tool's state and actions. It is the user's own work, so change nothing they did not ask for.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "type": "string",
+     "description": "The inside of an async function, like: return terrain.field.areas.length;"
+    }
+   },
+   "required": [
+    "code"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "devtools",
+  "description": "One request of the browser's developer tools to the window, like Input.dispatchMouseEvent for a real click or Page.captureScreenshot with a clip. The same care applies as with run_in_app.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "method": {
+     "type": "string"
+    },
+    "params": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "method"
+   ],
+   "additionalProperties": false
+  }
  }
 ]

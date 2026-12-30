@@ -6,6 +6,7 @@
 
 import { SIDES } from '../diorama/model/surface.js';
 import { closePicker, createColourField, isPickerOpenFor, opaqueHex } from '../ui/colour-picker.js';
+import { keyOf, nameOf, numberOf, withKey } from '../ui/bindings.js';
 import { el } from '../ui/dom.js';
 import { falloff, shapeIcon, solid } from '../ui/drawn.js';
 import { apart, block, box, button, chips, choice, doubling, note, slider, smallButton, setText, tileSwitch, tiles, toggle } from '../ui/parts.js';
@@ -16,19 +17,18 @@ import { CORNERS, CROWN, RISE, TREAD, PRESETS, hasArrow } from './shapes.js';
 import { MAX_HEIGHT } from './field.js';
 
 /**
- * In the order of the bar, which is also their number key. `key` is the letter that does the
- * same, `uses` which settings each has.
+ * `uses` is which settings each has. Names and keys are in ui/bindings.js.
  */
 export const TOOLS = Object.freeze({
-  edit: { icon: 'select', name: 'Select', key: 'V', uses: ['area', 'magnet', 'height', 'inset', 'inward', 'form', 'rise', 'tread', 'crown', 'sides'], about: 'Click a part of the map to change it', hint: 'Click a part to change it, or drag a box round several' },
-  outline: { icon: 'outline', name: 'Outline', key: 'P', uses: ['preset', 'magnet', 'height', 'inset', 'sides'], about: 'Draws round a part and raises it', hint: 'Click round an area, then press Enter' },
-  round: { icon: 'round', name: 'Round brush', key: 'B', uses: ['edge', 'height', 'size', 'fade', 'sides'], about: 'Paints a height', hint: 'Drag to paint. Alt and a right drag change the size' },
-  square: { icon: 'square', name: 'Square brush', key: 'S', uses: ['edge', 'height', 'size', 'fade', 'sides'], about: 'Paints a height, good for buildings', hint: 'Drag to paint. Alt and a right drag change the size' },
-  erase: { icon: 'erase', name: 'Eraser', key: 'X', uses: ['edge', 'size', 'fade'], about: 'Takes painting off outlines', hint: 'Rub off painting, and the outlines under it come back' },
-  slope: { icon: 'slope', name: 'Slope', key: 'R', uses: ['edge', 'size', 'fade', 'sides'], about: 'Joins low ground to high ground', hint: 'Drag from low ground to high ground' },
-  smooth: { icon: 'smooth', name: 'Smooth', key: 'E', uses: ['size', 'fade'], about: 'Evens out steps and bumps', hint: 'Rub over steps and bumps' },
-  sides: { icon: 'sides', name: 'Change sides', key: 'C', uses: ['sides', 'size'], about: 'Rock, blocks or plain, heights stay', hint: 'Rub over any cliff to change what it is made of' },
-  pick: { icon: 'pick', name: 'Pick a height', key: 'I', uses: ['height'], about: 'Takes a height from the map', hint: 'Click the map to take the height there' },
+  edit: { icon: 'select', uses: ['area', 'magnet', 'height', 'inset', 'inward', 'form', 'rise', 'tread', 'crown', 'sides'], about: 'Click a part of the map to change it', hint: 'Click a part to change it, or drag a box round several' },
+  outline: { icon: 'outline', uses: ['preset', 'magnet', 'height', 'inset', 'sides'], about: 'Draws round a part and raises it', hint: 'Click round an area, then press Enter' },
+  round: { icon: 'round', uses: ['edge', 'height', 'size', 'fade', 'sides'], about: 'Paints a height', hint: 'Drag to paint. Alt and a right drag change the size' },
+  square: { icon: 'square', uses: ['edge', 'height', 'size', 'fade', 'sides'], about: 'Paints a height, good for buildings', hint: 'Drag to paint. Alt and a right drag change the size' },
+  erase: { icon: 'erase', uses: ['edge', 'size', 'fade'], about: 'Takes painting off outlines', hint: 'Rub off painting, and the outlines under it come back' },
+  slope: { icon: 'slope', uses: ['edge', 'size', 'fade', 'sides'], about: 'Joins low ground to high ground', hint: 'Drag from low ground to high ground' },
+  smooth: { icon: 'smooth', uses: ['size', 'fade'], about: 'Evens out steps and bumps', hint: 'Rub over steps and bumps' },
+  sides: { icon: 'sides', uses: ['sides', 'size'], about: 'Rock, blocks or plain, heights stay', hint: 'Rub over any cliff to change what it is made of' },
+  pick: { icon: 'pick', uses: ['height'], about: 'Takes a height from the map', hint: 'Click the map to take the height there' },
 });
 const PRESET_HINTS = {
   box: 'Click one corner, then the one opposite',
@@ -76,12 +76,12 @@ export function createPanel({ host, state, change, actions, sync }) {
     for (const node of [copy, bin]) node.hidden = !area;
     name.hidden = !area || many;
     heading.hidden = !name.hidden;
-    heading.textContent = many ? `${actions.howMany()} outlines` : state.tool === 'edit' ? 'Nothing selected' : tool().name;
+    heading.textContent = many ? `${actions.howMany()} outlines` : state.tool === 'edit' ? 'Nothing selected' : nameOf(state.tool);
     if (area) {
       if (document.activeElement !== name) name.value = area.name;
       name.placeholder = actions.nameOf(area);
       about.textContent = many ? 'Height, sides and slope go to all of them' : `Outline, ${area.rings.flat().length} points`;
-    } else about.textContent = state.tool === 'edit' && !actions.areas() ? 'No outlines yet. Draw one with Outline (2)' : tool().about;
+    } else about.textContent = state.tool === 'edit' && !actions.areas() ? `No outlines yet. Draw one with Outline (${numberOf('outline')})` : tool().about;
   });
 
   // --- what it is ------------------------------------------------------------------
@@ -100,9 +100,10 @@ export function createPanel({ host, state, change, actions, sync }) {
     aim.classList.toggle('is-on', actions.aiming());
     aim.setAttribute('aria-pressed', String(actions.aiming()));
   });
-  const stand = button({ id: 'area-stand', text: 'Stand it on…', line: 'stand', title: 'Then click a face, and it goes on top of it (A)', onClick: actions.placeArea });
+  const stand = button({ id: 'area-stand', text: 'Stand it on…', line: 'stand', onClick: actions.placeArea });
   watch(() => {
     const on = actions.placing() === 'stand';
+    stand.title = withKey('Then click a face, and it goes on top of it', 'stand');
     stand.classList.toggle('is-on', on);
     stand.setAttribute('aria-pressed', String(on));
     setText(stand, on ? 'Click a face' : 'Stand it on…');
@@ -167,12 +168,14 @@ export function createPanel({ host, state, change, actions, sync }) {
     slider({ ...light('strength'), label: 'Shadows', min: 0, max: 100, unit: '%' }),
     slider({ ...light('crevice'), label: 'Dark corners', min: 0, max: 100, unit: '%', title: 'Darkens the foot of cliffs and narrow gaps.' }));
   watch(() => (sunRows.hidden = !state.light.on));
+  const raise = toggle({ watch, id: 'terrain-raised', label: 'Raise the map', read: () => state.raised, write: (raised) => change({ raised }) });
+  watch(() => (raise.title = keyOf('flat') ? `Hold ${keyOf('flat')} to see it flat for a moment` : ''));
   const lightPanel = box({ place: 'panel', id: 'light-panel', title: 'Light', onClose: () => showLight(false), inside: [
     toggle({ ...light('on'), label: 'Sun and shadows' }),
     sunRows,
     apart(block('Show heights on the map', chips({ watch, id: 'terrain-overlay', label: 'Show heights on the map', items: OVERLAYS, read: () => state.overlay, write: (overlay) => change({ overlay }) }))),
     watchHidden(slider({ watch, label: 'How strong', id: 'terrain-opacity', read: () => state.opacity, write: (opacity) => change({ opacity }), min: 0, max: 100, unit: '%' }), () => state.overlay === 'off'),
-    toggle({ watch, id: 'terrain-raised', label: 'Raise the map', title: 'Hold F to see it flat for a moment', read: () => state.raised, write: (raised) => change({ raised }) }),
+    raise,
   ] });
   lightPanel.hidden = true;
   function showLight(on = lightPanel.hidden) {
@@ -200,10 +203,10 @@ export function createPanel({ host, state, change, actions, sync }) {
 /** The line over the tools: the tool's name and what to do with it. */
 export function hintFor(state, area, { many = 0, placing = null } = {}) {
   const tool = TOOLS[state.tool];
-  if (tool.uses.includes('preset') && PRESET_HINTS[state.preset]) return [tool.name, PRESET_HINTS[state.preset]];
+  if (tool.uses.includes('preset') && PRESET_HINTS[state.preset]) return [nameOf(state.tool), PRESET_HINTS[state.preset]];
   if (placing === 'match') return ['Same height', 'Click the outline to take the height of. Esc stops'];
   if (placing) return ['Stand it on', 'Click the face it should stand on. Esc stops'];
-  if (state.tool === 'edit' && many > 1) return [tool.name, 'Drag one and they all move. Shift and a click adds one or takes it out'];
-  if (state.tool === 'edit' && area) return [tool.name, 'Drag its points or its arrow. Press on a line to add a point'];
-  return [tool.name, tool.hint];
+  if (state.tool === 'edit' && many > 1) return [nameOf(state.tool), 'Drag one and they all move. Shift and a click adds one or takes it out'];
+  if (state.tool === 'edit' && area) return [nameOf(state.tool), 'Drag its points or its arrow. Press on a line to add a point'];
+  return [nameOf(state.tool), tool.hint];
 }

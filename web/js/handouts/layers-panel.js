@@ -18,6 +18,7 @@
  * ungrouped layer takes it out. A dragged group header moves its whole block.
  */
 
+import { withKey } from '../ui/bindings.js';
 import { el, render } from '../ui/dom.js';
 import { lineIcon } from '../ui/drawn.js';
 import { zValuesForOrder } from '../model/resolve.js';
@@ -199,8 +200,8 @@ export function createLayersPanel({
       on: { click: (event) => clickRow(layer.id, event) },
     },
       thumbOf(layer, page),
-      rowButton(layer.hidden ? 'hidden' : 'eye', 'layer-eye', layer.hidden ? 'Show it (H)' : 'Hide it, also in the picture you save (H)', () => store.setLayerState(handoutId(), layer.id, { hidden: !layer.hidden })),
-      rowButton(layer.locked ? 'lock' : 'unlock', 'layer-keep', layer.locked ? 'Unlock it (L)' : 'Lock it, so it cannot be grabbed on the page (L)', () => store.setLayerState(handoutId(), layer.id, { locked: !layer.locked })),
+      rowButton(layer.hidden ? 'hidden' : 'eye', 'layer-eye', withKey(layer.hidden ? 'Show it' : 'Hide it, also in the picture you save', 'hide'), () => store.setLayerState(handoutId(), layer.id, { hidden: !layer.hidden })),
+      rowButton(layer.locked ? 'lock' : 'unlock', 'layer-keep', withKey(layer.locked ? 'Unlock it' : 'Lock it, so it cannot be grabbed on the page', 'lock'), () => store.setLayerState(handoutId(), layer.id, { locked: !layer.locked })),
       el('div', { class: 'layer-main' }, name, el('span', { class: 'layer-meta', text: roleInfo(layer.role)?.label ?? layer.role })),
       layer.mask && maskThumbButton(layer));
     if (group) setGroupColour(node, group.colour);

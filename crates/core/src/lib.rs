@@ -10,6 +10,7 @@ mod names;
 mod net;
 mod root;
 mod tts;
+pub mod update;
 mod upload;
 
 use rust_embed::RustEmbed;
@@ -53,6 +54,7 @@ pub struct App {
     root: root::ExportRoot,
     fonts: fonts::Fonts,
     key_file: PathBuf,
+    updates: update::Updates,
     reference: Option<PathBuf>,
 }
 
@@ -89,12 +91,24 @@ impl App {
     /// `data` holds settings, `exports` is where files go unless another folder is chosen.
     /// `reference` adds the folder of test pictures to /reference/, for the test suites.
     pub fn new(data: &Path, exports: PathBuf, key_file: PathBuf, own: Vec<PathBuf>, reference: Option<PathBuf>) -> App {
-        App { root: root::ExportRoot::load(exports, data.join("diorama-export-root.json"), own), fonts: fonts::Fonts::new(data), key_file, reference }
+        App { root: root::ExportRoot::load(exports, data.join("diorama-export-root.json"), own), fonts: fonts::Fonts::new(data), key_file, updates: update::Updates::default(), reference }
     }
 
     /// Reads the fonts ahead of the first page that needs them.
     pub fn warm_up(&self) {
         self.fonts.library(false);
+    }
+
+    /// Puts the newest version in the place of the running one. It is used from the next start.
+    pub fn install_update(&self, exe: &Path) -> Reply {
+        match self.updates.install(exe) {
+            Ok(version) => Reply::json(200, &json!({ "ok": true, "version": version })),
+            Err(why) => Reply::error(502, &why),
+        }
+    }
+
+    pub fn exports(&self) -> PathBuf {
+        self.root.current()
     }
 
     pub fn export_folder(&self) -> PathBuf {
@@ -111,6 +125,8 @@ impl App {
             }
             exports::write(kind, &self.root.current(), &param("project").unwrap_or_default(), &param("name").unwrap_or_default(), request.body)
         };
+        let some = |name| param(name).filter(|value| !value.is_empty());
+        let place = || upload::Place { folder: some("folder"), name: some("target") };
         let body = || serde_json::from_slice::<Value>(request.body).unwrap_or(Value::Null);
         match path {
             "/api/fonts" => {
@@ -125,7 +141,11 @@ impl App {
             "/api/diorama/project" => write(&exports::PROJECT),
             "/api/diorama/stack" => write(&exports::STACK),
             "/api/diorama/model" => write(&exports::MODEL),
-            "/api/tts/send" if post => tts::send(&self.root.current(), &param("project").unwrap_or_default(), &param("name").unwrap_or_default()),
+            "/api/tts/send" if post => {
+                let name = param("name").unwrap_or_default();
+                let up = |bytes: &[u8]| upload::model(&self.key_file, bytes, &name, &place());
+                tts::send(&self.root.current(), &param("project").unwrap_or_default(), &name, (param("to").as_deref() == Some("zaes")).then_some(&up))
+            }
             "/api/diorama/export-root" if post => {
                 let body = body();
                 let done = match &body["root"] {
@@ -147,11 +167,9 @@ impl App {
                 Some(typed) => upload::keep_key(&self.key_file, typed),
                 None => Reply::error(400, "Give a key"),
             },
+            "/api/update" => Reply::json(200, &self.updates.look(param("fresh").is_some())),
             "/api/tts/pages" if post => tts::send_pages(&self.root.current(), &body()),
-            "/api/diorama/zaes-upload" if post => {
-                let some = |name| param(name).filter(|value| !value.is_empty());
-                upload::send(&self.key_file, request.body, &param("name").unwrap_or_default(), some("folder").as_deref(), some("target").as_deref())
-            }
+            "/api/diorama/zaes-upload" if post => upload::send(&self.key_file, request.body, &param("name").unwrap_or_default(), &place()),
             "/api/fonts/override" | "/api/fonts/add" | "/api/tts/send" | "/api/tts/pages" | "/api/zaes/key" | "/api/diorama/export-root" | "/api/diorama/open-folder" => Reply::error(405, "Use POST"),
             _ => {
                 if let Some(id) = path.strip_prefix("/api/fonts/file/") {
