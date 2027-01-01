@@ -190,7 +190,7 @@ function buildPopover() {
     el('div', { class: 'cp-strip-thumb' }),
   );
 
-  const hexInput = el('input', { type: 'text', class: 'box cp-hex', 'aria-label': 'Colour, as a hex number', spellcheck: false, autocomplete: 'off' });
+  const hexInput = el('input', { type: 'text', class: 'box cp-hex', 'aria-label': 'Colour, as a hex number', spellcheck: false });
   const aInput = el('input', { type: 'text', inputmode: 'numeric', class: 'box cp-channel', title: 'How solid it is', 'aria-label': 'How solid, in percent' });
 
   const eyedropper = smallButton({ icon: 'dropper', label: 'Pick from the screen', class: 'small-button cp-eyedropper', disabled: !hasEyeDropper, title: hasEyeDropper ? 'Pick a colour from anywhere on screen' : 'Picking from the screen needs Chrome or Edge', onClick: () => pickFromScreen() });

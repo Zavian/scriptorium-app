@@ -2119,7 +2119,20 @@ new ResizeObserver(() => requestRender()).observe(canvasWrap);
 
 // --- boot -------------------------------------------------------------------
 
-keepLook('diorama', () => source?.image ?? null, { closer: 1.25 });
+/** The whole map with its layers on it, whatever part of it is on the screen. */
+keepLook('diorama', () => {
+  if (!source) return null;
+  const scale = 640 / Math.max(source.width, source.height); // small, so its lines are easy to see
+  const size = { width: Math.round(source.width * scale), height: Math.round(source.height * scale) };
+  const picture = Object.assign(document.createElement('canvas'), size);
+  const all = createCamera();
+  all.restore({ x: 0, y: 0, zoom: scale });
+  drawView(picture.getContext('2d'), {
+    camera: all, viewport: size, dpr: 1, source, shadows: shadowOverlay(), shapes: store.shapes, groupHex: groupHexOf,
+    selectedShapeId: null, selectedShapeIds: store.shapes.map(({ id }) => id), selectedVertices: [], interaction: { showBorderHint: false }, plain: true,
+  });
+  return picture;
+}, { closer: 1.25 });
 
 /**
  * Exposed for poking at the model from the console and for

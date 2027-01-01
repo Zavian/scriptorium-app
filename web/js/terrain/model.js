@@ -17,6 +17,10 @@ import { simplify } from './simplify.js';
 import { CHOSEN, wallColours } from './walls.js';
 
 const SLAB = 0.2;
+/** Off by more than this, in units of height, a wall has a gap or a slab in it that shows. */
+const BROKEN = 0.1;
+/** A cliff smaller than this part of what is round it is a sliver, and does as those do. */
+const SLIVER = 0.15;
 /** Rise over run from which a triangle is a cliff: about 58 degrees. */
 const STEEP = 1.6;
 /** A drop at the edge of a roof or a ramp smaller than this is no wall. */
@@ -34,10 +38,17 @@ export function buildTerrainModel({ field, source, model, light, points = DETAIL
   const unit = width / source.width;
   // Cliffs and the edge need points of their own, so aim lower until it all fits.
   let mesh = null;
-  for (let limit = Math.round(points * 0.75); ; limit = Math.round(limit * 0.8)) {
+  let most = points;
+  for (let limit = Math.round(points * 0.75); ;) {
     const flat = simplify(field, { limit, tolerance: 0.015 });
     mesh = raise(flat, { field, source, unit, heightScale });
-    if (mesh.positions.length / 3 <= points || limit < 200) break;
+    const fits = mesh.positions.length / 3 <= most;
+    // A map with many walls gets more than was asked for, or they come out broken.
+    if (flat.error > BROKEN && most < DETAIL.max) {
+      most = Math.min(DETAIL.max, most * 1.5);
+      limit = Math.round(most * 0.75);
+    } else if (fits || limit < 200) break;
+    else limit = Math.round(limit * 0.8);
   }
   const vertices = mesh.positions.length / 3;
   mesh.report = {
@@ -122,6 +133,13 @@ function raise({ points, triangles }, { field, source, unit, heightScale }) {
     const at = (value, most) => Math.min(most, Math.max(0, Math.round(value)));
     return at(points[top * 2 + 1] - (n[2] / long) * 2, field.rows - 1) * field.cols + at(points[top * 2] - (n[0] / long) * 2, field.cols - 1);
   };
+  // A sliver can lean any way, and would get a strip of another rock than the wall it is in.
+  const leans = new Map();
+  for (const { corners, n } of steep) for (const i of corners) leans.set(i, (leans.get(i) ?? [0, 0, 0]).map((sum, axis) => sum + n[axis]));
+  for (const cliff of steep) {
+    const round = [0, 1, 2].map((axis) => cliff.corners.reduce((sum, i) => sum + leans.get(i)[axis], 0));
+    if (Math.hypot(...cliff.n) < Math.hypot(...round) * SLIVER) cliff.n = round;
+  }
   const walls = wallColours(field, source);
   /** The kind and colour of a cliff at `place` with this point of the grid above it. */
   const sideFrom = (point, place) => {

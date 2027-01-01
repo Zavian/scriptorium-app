@@ -11,7 +11,7 @@ import { button, modal, note, roundButton } from './parts.js';
 export async function openKeyWindow({ onChange = () => {} } = {}) {
   if (document.getElementById('key-window')) return;
   const say = note('It stays on this PC. Only upload.zaes.dev gets to see it.', { id: 'key-say', role: 'status' });
-  const box = el('input', { type: 'password', class: 'box', id: 'zaes-key', autocomplete: 'off', spellcheck: false, placeholder: 'Paste it here', 'aria-label': 'Your zaes.dev key' });
+  const box = el('input', { type: 'password', class: 'box', id: 'zaes-key', spellcheck: false, placeholder: 'Paste it here', 'aria-label': 'Your zaes.dev key' });
   const keep = button({ id: 'key-keep', text: 'Keep it', main: true, onClick: () => (box.value.trim() ? send(box.value) : box.focus()) });
   const forget = button({ id: 'key-forget', text: 'Forget the key', onClick: () => send('') });
   const line = note('');

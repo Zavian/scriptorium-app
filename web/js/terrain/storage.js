@@ -9,6 +9,7 @@
 import { STORE_DOCUMENTS, idbGet, idbSet } from '../storage/idb.js';
 import { fieldSize, MAX_HEIGHT } from './field.js';
 import { KINDS, isTint, kindIn } from './rock.js';
+import { readPoint } from './rooms.js';
 import { readForm } from './shapes.js';
 import { readLinks } from './variables.js';
 
@@ -90,7 +91,7 @@ function readArea({ name, rings, height, slope, sides, tint, outer, inward, link
   const good = Array.isArray(rings) && rings.length > 0 && rings.every(isRing);
   const stepped = isRing(outer) && inward > 0 && Number.isFinite(inward);
   if (!good || !Number.isFinite(height) || !Number.isFinite(slope)) throw new Error('not an area');
-  return { kind: 'area', name: typeof name === 'string' ? name.slice(0, 60) : '', rings, height: Math.min(MAX_HEIGHT, Math.max(0, height)), slope: Math.max(0, slope), sides: KINDS.includes(sides) ? sides : 'rock', tint: isTint(tint) ? tint : null, outer: stepped ? outer : null, inward: stepped ? inward : 0, links: readLinks(links), ...readForm(form) };
+  return { kind: 'area', name: typeof name === 'string' ? name.slice(0, 60) : '', rings: rings.map((ring) => ring.map(readPoint)), height: Math.min(MAX_HEIGHT, Math.max(0, height)), slope: Math.max(0, slope), sides: KINDS.includes(sides) ? sides : 'rock', tint: isTint(tint) ? tint : null, outer: stepped ? outer : null, inward: stepped ? inward : 0, links: readLinks(links), ...readForm(form) };
 }
 
 function dataUrl(blob) {

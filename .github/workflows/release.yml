@@ -25,6 +25,8 @@ jobs:
           grep -q '^- ' notes.md || { echo "CHANGELOG.md says nothing about $version"; exit 1; }
       - run: cargo test --locked -p scriptorium-core
       - run: cargo build --release --locked -p scriptorium
+      - name: The chat for whoever works on the app is not in it
+        run: "! grep -aq claude-chat target/release/scriptorium.exe"
       - run: gh release create "$GITHUB_REF_NAME" target/release/scriptorium.exe --verify-tag --title "Scriptorium $GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

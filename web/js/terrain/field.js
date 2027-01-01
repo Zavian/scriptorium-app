@@ -17,6 +17,17 @@
  * point, and the height is worked out from the height before the stroke. So going over
  * a spot twice in one stroke does nothing more, and a soft edge stays the edge you see.
  *
+ * AN OUTLINE WITH WALLS (rooms.js) is kept like paint, a cover and a height multiplied by it,
+ * so a room that is open to the ground shows whatever is under it.
+ *
+ * GROUND AND WALLS ARE WORKED OUT APART, and the walls are put on the ground last. So an
+ * outline drawn over a wall changes the ground on both sides of it and leaves it standing,
+ * unless it is higher than the wall there or has `cut`. Paint still goes over everything.
+ *
+ * WHAT IS INSIDE AN OUTLINE WITH WALLS BELONGS TO IT: it stops at the edge of it, moves along
+ * with it, and goes up and down with the floor it stands on. That is worked out from where the
+ * two are and never kept, so dragging one in or out is all there is to it.
+ *
  * Coordinates are map pixels everywhere outside this file.
  */
 
@@ -24,6 +35,7 @@ import { elevations } from '../diorama/model/elevation.js';
 import { normaliseSurface } from '../diorama/model/surface.js';
 import { newId } from '../model/ids.js';
 import { TINTS_MAX, isTint, kindIn, kindOf, tintIn } from './rock.js';
+import { heightsOfWalls, isOld, isWalled, movedWalls, planOf, raised, reachOut, renewed, stretchedWalls, topOf } from './rooms.js';
 import { FORM_KEYS, PLAIN, arrowOf, formOf, liftOf, merlons, slopeOf } from './shapes.js';
 
 export const MERLON = 100;
@@ -46,7 +58,7 @@ export function fieldSize(width, height) {
 }
 
 /** @param {{width: number, height: number}} map */
-export function createField(map, saved = [], named = []) {
+export function createField(map, saved = [], named = [], lines = []) {
   const { cols, rows } = fieldSize(map.width, map.height);
   const heights = new Float32Array(cols * rows);
   /** What the ground at each point is made of, for the cliffs: a kind and a colour (rock.js). */
@@ -60,11 +72,20 @@ export function createField(map, saved = [], named = []) {
   let items = [];
   /** Numbers with a name (variables.js). Here because undo has to take them along with the areas that use them. */
   let variables = named;
+  /** Lines that are only there to snap to (straight.js). Here so that undo has them too. */
+  let guides = lines;
   const sx = (cols - 1) / map.width;
   const sy = (rows - 1) / map.height;
   const done = [];
   const undone = [];
   let stroke = null;
+  /** While the heights are worked out: how much of each point is wall, and its height times that. */
+  const standing = new Float32Array(cols * rows);
+  const tops = new Float32Array(cols * rows);
+  /** Where in the row at hand the area at hand is behind a wall. */
+  const behind = new Uint8Array(cols);
+  /** Whether one area is inside another, which stays true for as long as neither is replaced. */
+  const within = new WeakMap();
   /** The colours that were chosen for cliffs. The first place means none was. */
   const tints = [null];
   /** The places paint has used. They stay, since undo can bring any of them back. */
@@ -306,15 +327,14 @@ export function createField(map, saved = [], named = []) {
       return { id: area.id, box: replace(at < 0 ? [...items, area] : items.toSpliced(at + 1, 0, area), area.box, merge) };
     },
     /** @param {*} [merge] Edits in a row with the same one are a single undo step. */
-    editArea(id, patch, merge = null) {
-      const old = field.area(id);
-      if (!old) return null;
-      const next = patched(old, patch);
-      return replace(items.map((item) => (item === old ? next : item)), grow(old.box, next.box), merge);
-    },
+    editArea: (id, patch, merge = null) => (field.area(id) ? field.editAreas(new Map([[id, patch]]), merge) : null),
     get variables() {
       return variables;
     },
+    get guides() {
+      return guides;
+    },
+    setGuides: (next) => replace(items, { left: 0, top: 0, right: 0, bottom: 0 }, null, variables, next),
     /**
      * Changes the variables and the areas that use them, as one step.
      * @param {Map<string, Object>} patches What changes about an area, by its id.
@@ -327,6 +347,11 @@ export function createField(map, saved = [], named = []) {
         box = grow(grow(box, item.box), changed.box);
         return changed;
       });
+      for (const [id, next] of takenAlong(list, patches, merge)) {
+        const n = list.findIndex((item) => item.id === id);
+        box = grow(grow(box, list[n].box), next.box);
+        list[n] = next;
+      }
       return replace(list, box ?? { left: 0, top: 0, right: 0, bottom: 0 }, merge, next);
     },
     /** Several at once, as one step. @param {Map<string, Object>} patches What changes, by id. */
@@ -364,11 +389,24 @@ export function createField(map, saved = [], named = []) {
         const ground = groundOf(one, next);
         box = grow(box, one.box);
         if ((own > 0.05 || one.form !== 'flat') && one.height < ground + 0.05) {
-          next = next.map((item) => (item === one ? { ...one, ...lifted(one, ground + Math.max(0, own)) } : item));
+          next = next.map((item) => (item === one ? patched(one, lifted(one, ground + Math.max(0, own))) : item));
         }
       }
       return replace(next, box, merge);
     },
+    /** These areas, and those that go along when they are moved. */
+    withInside: (ids) => [...new Set(ids.flatMap((id) => [id, ...insideOf(field.area(id), items).map((one) => one.id)]))],
+    /** The area with walls that one belongs to, and how high the floor is that it stands on. Null when there is none. */
+    hallOf: (id) => remembered('hall', id, (area) => {
+      const hall = hallOf(area, items);
+      return hall && { id: hall.id, floor: floorUnder(area, hall, items) };
+    }),
+    /** Whether an area is over walls of another one, so that it matters whether it cuts through them. */
+    crossesWalls: (id) => remembered('crosses', id, (area) => {
+      if (isWalled(area)) return false;
+      const width = area.box.right - area.box.left + 1;
+      return items.slice(0, items.indexOf(area)).some((one) => one.wall && meet(one.box, area.box) && area.mask.some((cover, i) => cover > 0 && at(one, one.wall.cover, area.box.left + (i % width), area.box.top + Math.floor(i / width)) >= 0.5));
+    }),
     /** How far an area stands out of what is under it. */
     ownHeight(id) {
       const area = field.area(id);
@@ -378,10 +416,10 @@ export function createField(map, saved = [], named = []) {
     stand(id, { height, dx = 0, dy = 0, links }) {
       const area = field.area(id);
       const moved = items.filter((one) => one === area || (one.kind === 'area' && items.indexOf(one) > items.indexOf(area) && isInside(one, area)));
-      const move = (ring) => ring?.map((p) => ({ x: p.x + dx, y: p.y + dy })) ?? null;
       let box = null;
       const placed = moved.map((one) => {
-        const next = patched(one, { ...lifted(one, one.height + height - area.height), ...((dx || dy) && { rings: one.rings.map(move), outer: move(one.outer) }), ...(one === area && links && { links }) });
+        let next = patched(one, { ...lifted(one, one.height + height - area.height), ...(one === area && links && { links }) });
+        if (dx || dy) next = patched(next, movedBy(next, { dx, dy }));
         box = grow(grow(box, one.box), next.box);
         return next;
       });
@@ -412,6 +450,7 @@ export function createField(map, saved = [], named = []) {
 
     /** How high the surface of an area is at a place on its outline. */
     surface(area, p) {
+      if (isWalled(area)) return topOf(area, p);
       if (area.form === 'flat' || area.form === 'hip') return area.height;
       return area.height + area.rise * slopeOf(area.form === 'stairs' ? { ...area, form: 'ramp' } : area, field.cell)(p);
     },
@@ -523,7 +562,7 @@ export function createField(map, saved = [], named = []) {
       if (item === floor) return;
       if (item.kind === 'area') {
         const { left, top, right, bottom } = item.box;
-        if (col >= left && col <= right && row >= top && row <= bottom && item.mask[(row - top) * (right - left + 1) + col - left] === 1) return;
+        if (col >= left && col <= right && row >= top && row <= bottom && item.mask[(row - top) * (right - left + 1) + col - left] === 1 && !isBehind(item, col, row)) return;
         continue;
       }
       const layer = stroke.layers[(n -= 1)];
@@ -558,8 +597,15 @@ export function createField(map, saved = [], named = []) {
   function shaped(area) {
     const all = area.rings.flat();
     const [xs, ys] = [all.map((p) => p.x), all.map((p) => p.y)];
-    const box = boxAround(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), field.cell * (FOOT + 1));
+    const plan = isWalled(area) ? planOf(area, field.cell) : null;
+    const box = boxAround(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), field.cell * (FOOT + 1) + (plan ? reachOut(area, plan) : 0));
     const crown = area.crown && crownOf(area, field, box);
+    if (plan) {
+      const whole = coverage(area.rings, field, 0, box);
+      const { cover, wall, floor, rooms } = heightsOfWalls(area, plan, field, box, whole);
+      return { ...area, box, whole, wall, floor, lift: null, merlon: crown && crown.map((strength, i) => (wall.cover[i] >= 0.5 ? strength : 0)), mask: cover, plan: { ...plan, rooms } };
+    }
+    area = { ...area, plan: null, wall: null, floor: null, whole: null };
     if (area.form === 'flat') return { ...area, box, lift: null, merlon: crown, mask: coverage(area.rings, field, area.slope, box) };
     const mask = coverage(area.rings, field, 0, box);
     const width = box.right - box.left + 1;
@@ -580,24 +626,121 @@ export function createField(map, saved = [], named = []) {
   function lifted(area, to) {
     const height = tenth(to);
     const link = area.links.height;
-    return { height, links: link ? { ...area.links, height: { ...link, offset: Number((link.offset + height - area.height).toFixed(2)) } } : area.links };
+    return { height, ...(area.walls && { ...raised(area, height - area.height, true), outer: area.outer, inward: area.inward }), links: link ? { ...area.links, height: { ...link, offset: Number((link.offset + height - area.height).toFixed(2)) } } : area.links };
+  }
+
+  /** The answer about an area until anything changes: the panel asks at every move of the mouse. */
+  let answers = null;
+  function remembered(what, id, find) {
+    if (answers?.items !== items) answers = { items };
+    const area = field.area(id);
+    return area ? (answers[`${what}/${id}`] ??= { is: find(area) }).is : null;
+  }
+
+  // Functions and not constants: a map that is opened is worked out before this is reached.
+  function meet(a, b) {
+    return !(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top);
+  }
+  /** What one of an area's own grids has at a point of the whole one. */
+  function at({ box }, part, col, row) {
+    return col < box.left || col > box.right || row < box.top || row > box.bottom ? 0 : part[(row - box.top) * (box.right - box.left + 1) + col - box.left];
+  }
+
+  /** The areas in a stack that are over another one and inside it. */
+  const insideOf = (area, list) => (area && isWalled(area) ? list.slice(list.indexOf(area) + 1).filter((one) => one.kind === 'area' && isInside(one, area)) : []);
+  /** The area with walls that one belongs to: the last one under it that it is inside of. */
+  function hallOf(area, list) {
+    for (let n = list.indexOf(area) - 1; n >= 0; n -= 1) if (list[n].wall && isInside(area, list[n])) return list[n];
+    return null;
+  }
+  /** Whether at a point an area is lower than a wall that stands through it. */
+  const isBehind = (area, col, row) => !area.wall && !area.cut && items.slice(0, items.indexOf(area)).some((one) => {
+    const cover = one.wall ? at(one, one.wall.cover, col, row) : 0;
+    return cover >= 0.5 && at(one, one.wall.value, col, row) / cover > area.height + (area.lift ? at(area, area.lift, col, row) : 0);
+  });
+
+  /** The floor of a hall that most of an area stands on. Null is a room that is open to the ground. */
+  function ownFloorUnder(area, hall) {
+    const { list, label } = hall.plan.rooms();
+    const width = area.box.right - area.box.left + 1;
+    const count = new Map();
+    area.mask.forEach((cover, i) => {
+      const room = cover > 0 && at(hall, label, area.box.left + (i % width), area.box.top + Math.floor(i / width));
+      if (!room) return;
+      const { floor, open } = list[room - 1];
+      const level = open ? null : floor ?? hall.height;
+      count.set(level, (count.get(level) ?? 0) + 1);
+    });
+    return [...count].reduce((most, one) => (one[1] > most[1] ? one : most), [null, 0])[0];
+  }
+  const floorUnder = (area, hall, list) => ownFloorUnder(area, hall) ?? field.levelIn(area.rings, heightsOf(list.slice(0, list.indexOf(hall))));
+
+  /** How far an area with walls was moved as a whole, or null when its shape changed as well. */
+  function shiftOf(old, next) {
+    const places = ({ rings, walls }) => [...rings.flat(), ...walls.inner.map((wall) => wall.at)];
+    const [from, to] = [places(old), places(next)];
+    if (from.length !== to.length) return null;
+    const [dx, dy] = [to[0].x - from[0].x, to[0].y - from[0].y];
+    return from.every((p, i) => Math.abs(to[i].x - p.x - dx) < 0.01 && Math.abs(to[i].y - p.y - dy) < 0.01) ? { dx, dy } : null;
+  }
+
+  /**
+   * What stands in an area with walls goes along when that is moved, and up and down with the
+   * floor under it. Always from how it all was before the step at hand, so that a slider pulled
+   * down to 0 and up again does not press the steps of a stair flat.
+   * @returns {Map<string, Object>} The areas that go along, as they are now.
+   */
+  function takenAlong(list, patches, merge) {
+    const last = done.at(-1);
+    const from = merge !== null && last?.merge === merge && undone.length === 0 ? last.before : items;
+    const along = new Map();
+    for (const hall of list) {
+      const old = hall.wall && patches.has(hall.id) && from.find((item) => item.id === hall.id);
+      const by = old && isWalled(old) ? shiftOf(old, hall) : null;
+      if (!by) continue;
+      for (const one of insideOf(old, from)) {
+        const now = list.find((item) => item.id === one.id);
+        const own = patches.get(one.id);
+        // One that is changed itself in this very step knows best where it goes.
+        if (!now || along.has(one.id) || (own && (own.rings || (own.height ?? one.height) !== one.height))) continue;
+        const start = own ? now : one;
+        let next = by.dx || by.dy ? patched(start, movedBy(start, by)) : start;
+        const [was, is] = [ownFloorUnder(one, old), ownFloorUnder(next, hall)];
+        const up = was === is ? 0 : (is ?? floorUnder(next, hall, list)) - (was ?? floorUnder(one, old, from));
+        if (up) next = patched(next, lifted(next, next.height + up));
+        if (next !== now) along.set(one.id, next);
+      }
+    }
+    return along;
+  }
+  function movedBy({ rings, outer, inward, walls }, { dx, dy }) {
+    const move = (ring) => ring?.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) ?? null;
+    return { rings: rings.map(move), outer: move(outer), inward, walls: movedWalls(walls, dx, dy) };
   }
 
   /** Whether an area is inside a larger one. Sharing an edge is still inside. */
   function isInside(small, large) {
+    if (!within.has(small)) within.set(small, new WeakMap());
+    const known = within.get(small);
+    if (!known.has(large)) known.set(large, measureInside(small, large));
+    return known.get(large);
+  }
+  function measureInside(small, large) {
     const [a, b] = [small.box, large.box];
-    if (a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top) return false;
+    if (!meet(a, b)) return false;
     const count = (mask) => mask.reduce((sum, cover) => sum + (cover > 0), 0);
+    // With walls it is what they are round, not only where they stand.
+    const [mine, its] = [small.whole ?? small.mask, large.whole ?? large.mask];
     const width = a.right - a.left + 1;
     let shared = 0;
-    small.mask.forEach((cover, i) => {
+    mine.forEach((cover, i) => {
       if (cover === 0) return;
       const [col, row] = [a.left + (i % width), a.top + Math.floor(i / width)];
       if (col < b.left || col > b.right || row < b.top || row > b.bottom) return;
-      shared += large.mask[(row - b.top) * (b.right - b.left + 1) + col - b.left] > 0;
+      shared += its[(row - b.top) * (b.right - b.left + 1) + col - b.left] > 0;
     });
-    const own = count(small.mask);
-    return own > 0 && shared >= own * 0.95 && own < count(large.mask) * 0.95;
+    const own = count(mine);
+    return own > 0 && shared >= own * 0.95 && own < count(its) * 0.95;
   }
 
   /** Works the heights out again, for one part of the grid. */
@@ -605,36 +748,68 @@ export function createField(map, saved = [], named = []) {
     const real = heights === field.heights;
     const width = box.right - box.left + 1;
     for (let row = box.top; row <= box.bottom; row += 1) {
-      heights.fill(0, row * cols + box.left, row * cols + box.left + width);
+      for (const part of [heights, standing, tops]) part.fill(0, row * cols + box.left, row * cols + box.left + width);
       if (!real) continue;
       kinds.fill(0, row * cols + box.left, row * cols + box.left + width);
       roofs.fill(0, row * cols + box.left, row * cols + box.left + width);
     }
     for (const item of list) {
+      const hall = item.kind === 'area' && !item.wall && !item.cut ? hallOf(item, list) : null;
       const part = item.kind === 'paint' ? box : { left: Math.max(box.left, item.box.left), right: Math.min(box.right, item.box.right), top: Math.max(box.top, item.box.top), bottom: Math.min(box.bottom, item.box.bottom) };
       for (let row = part.top; row <= part.bottom; row += 1) {
         const from = row * cols;
         if (item.kind === 'paint') {
           for (let i = from + part.left; i <= from + part.right; i += 1) {
             heights[i] = heights[i] * (1 - item.cover[i]) + item.value[i];
+            tops[i] = tops[i] * (1 - item.cover[i]) + item.value[i] * standing[i];
             if (real && item.sides[i]) kinds[i] = item.sides[i] - 1;
             if (real && item.cover[i] >= 0.5) roofs[i] = 0;
           }
         } else {
           const shift = (row - item.box.top) * (item.box.right - item.box.left + 1) - item.box.left - from;
           for (let i = from + part.left; i <= from + part.right; i += 1) {
-            const cover = item.mask[i + shift];
+            behind[i - from] = 0;
+            const cover = item.mask[i + shift] * (hall ? at(hall, hall.whole, i - from, row) : 1);
             if (cover === 0) continue;
             const merlon = item.merlon ? item.merlon[i + shift] : 0;
-            const height = Math.min(MAX_HEIGHT, item.height + (item.lift ? item.lift[i + shift] : 0) + (merlon && merlon * item.crown.height));
-            heights[i] += (height - heights[i]) * cover;
+            const above = merlon && merlon * item.crown.height;
+            if (item.wall) {
+              const floor = item.floor?.cover[i + shift] ?? 0;
+              if (floor > 0) behind[i - from] = lay(heights, i, floor, item.floor.value[i + shift] / floor, false);
+              const wall = item.wall.cover[i + shift];
+              const shows = wall > 0 && build(i, wall, Math.min(MAX_HEIGHT, item.wall.value[i + shift] / wall + above));
+              if (wall >= 0.5) behind[i - from] = !shows;
+            } else behind[i - from] = lay(heights, i, cover, Math.min(MAX_HEIGHT, item.height + (item.lift ? item.lift[i + shift] : 0) + above), item.cut);
+            if (behind[i - from]) continue;
             if (real && cover >= 0.5) roofs[i] = merlon > 0 ? MERLON + Math.round(merlon * item.crown.height * 10) : item.lift && cover === 1 ? 1 : 0;
           }
-          if (real) markKinds(item, from + part.left, from + part.right, shift);
+          if (real) markKinds(item, from, part, shift);
         }
       }
     }
+    if (!list.some((item) => item.wall)) return box;
+    for (let row = box.top; row <= box.bottom; row += 1) {
+      for (let i = row * cols + box.left; i <= row * cols + box.right; i += 1) heights[i] = heights[i] * (1 - standing[i]) + tops[i];
+    }
     return box;
+  }
+
+  /** Puts ground at one point. @returns {boolean} Whether a wall stands there that is higher, and hides it. */
+  function lay(ground, i, cover, height, cut) {
+    ground[i] += (height - ground[i]) * cover;
+    if (standing[i] === 0) return false;
+    if (!cut && height < tops[i] / standing[i]) return standing[i] >= 0.5;
+    tops[i] += (height * standing[i] - tops[i]) * cover;
+    // Nothing is left of a wall that is covered all the way, for what comes over it.
+    if (cover === 1) standing[i] = tops[i] = 0;
+    return false;
+  }
+  /** Puts a wall at one point, through any that is there: the higher one shows. @returns {boolean} Whether that is this one. */
+  function build(i, cover, height) {
+    const higher = standing[i] === 0 || height >= tops[i] / standing[i];
+    tops[i] = higher ? height * cover + tops[i] * (1 - cover) : tops[i] + height * cover * (1 - standing[i]);
+    standing[i] += cover * (1 - standing[i]);
+    return higher;
   }
 
   /**
@@ -642,13 +817,14 @@ export function createField(map, saved = [], named = []) {
    * from, so an area marks its own points. In a pit that ground is its neighbour's, so one
    * made of anything but plain rock marks a few points outside it as well.
    */
-  function markKinds(item, first, last, shift) {
+  function markKinds(item, from, { left, right }, shift) {
     const kind = codeOf(item.sides, item.tint);
     const across = item.box.right - item.box.left + 1;
-    for (let i = first; i <= last; i += 1) {
+    for (let i = from + left; i <= from + right; i += 1) {
       const at = i + shift;
+      if (behind[i - from]) continue;
       if (item.mask[at] > 0) kinds[i] = kind;
-      else if (kind && heights[i] > item.height + LEDGE) {
+      else if (kind && standing[i] < 0.5 && heights[i] > topOf(item) + LEDGE) {
         for (let step = 1; step <= FOOT; step += 1) {
           if ([1, across, across + 1, across - 1].some((by) => item.mask[at + by * step] > 0 || item.mask[at - by * step] > 0)) {
             kinds[i] = kind;
@@ -662,18 +838,23 @@ export function createField(map, saved = [], named = []) {
   function patched(old, patch) {
     // Reshaped by hand, what it was stepped in from no longer says anything about it.
     if (patch.rings && !('outer' in patch)) patch = { ...patch, outer: null, inward: 0 };
-    return ['rings', 'slope', ...FORM_KEYS].some((key) => key in patch) ? shaped({ ...old, ...patch }) : { ...old, ...patch };
+    const next = { ...old, ...patch };
+    return ['rings', 'slope', ...FORM_KEYS, ...(isWalled(next) ? ['height'] : [])].some((key) => key in patch) ? shaped(next) : next;
   }
 
-  function replace(next, box, merge = null, named = variables) {
+  function replace(next, box, merge = null, named = variables, lines = guides) {
+    // What is inside walls stops at their edge, so it can show more or less of itself with them.
+    if (box && [...items, ...next].some((item) => item.wall)) for (const item of new Set([...items, ...next])) if (item.kind === 'area' && !item.wall && meet(item.box, box)) box = grow(box, item.box);
     const last = done.at(-1);
     if (merge !== null && last?.merge === merge && undone.length === 0) {
       last.after = next;
       last.named.after = named;
+      last.guides.after = lines;
       last.box = grow(last.box, box);
-    } else remember({ before: items, after: next, box, merge, named: { before: variables, after: named } });
+    } else remember({ before: items, after: next, box, merge, named: { before: variables, after: named }, guides: { before: guides, after: lines } });
     items = next;
     variables = named;
+    guides = lines;
     return compose(box);
   }
 
@@ -700,11 +881,15 @@ export function createField(map, saved = [], named = []) {
     if (!entry) return null;
     items = entry[which];
     if (entry.named) variables = entry.named[which];
+    if (entry.guides) guides = entry.guides[which];
     for (const patch of entry.patches ?? []) PARTS.forEach((part, n) => paste(patch[which][n], patch.paint[part], patch.box));
     to.push(entry);
     return compose(entry.box);
   }
 
+  // Walls from before, from the bottom up, since each can stand on the one before it.
+  for (let n = 0; n < items.length; n += 1) if (items[n].kind === 'area' && isOld(items[n])) items = items.with(n, shaped({ ...items[n], ...renewed(items[n], groundOf(items[n], items)) }));
+  compose(everything());
   return field;
 }
 
@@ -810,7 +995,7 @@ export function stretchItems(items, from, to) {
   const [a, b] = [fieldSize(from.width, from.height), fieldSize(to.width, to.height)];
   const [kx, ky] = [to.width / from.width, to.height / from.height];
   return items.map((item) => {
-    if (item.kind === 'area') return { ...item, slope: item.slope * kx, rings: item.rings.map((ring) => ring.map(({ x, y }) => ({ x: x * kx, y: y * ky }))) };
+    if (item.kind === 'area') return { ...item, slope: item.slope * kx, walls: stretchedWalls(item.walls, kx, ky), rings: item.rings.map((ring) => ring.map((p) => ({ ...p, x: p.x * kx, y: p.y * ky }))) };
     const { left, top, right, bottom } = item.box;
     const box = { left: 0, top: 0, right: b.cols - 1, bottom: b.rows - 1 };
     const spread = (part) => part.constructor.from({ length: b.cols * b.rows }, (_, i) => {

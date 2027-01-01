@@ -50,6 +50,7 @@ uniform highp sampler2D heights; uniform sampler2D art; uniform sampler2D light;
 uniform mediump sampler2DArray tiles; uniform float across;
 uniform vec2 map; uniform float rise; uniform float unit; uniform float overlay; uniform int style;
 uniform vec4 brush; uniform int brushShape; uniform int plain;
+uniform sampler2D room; uniform int hasRoom;
 out vec4 colour;
 
 const float greyer[3] = float[3](${KINDS.map((kind) => GREYER[kind].toFixed(2)).join(', ')});
@@ -102,6 +103,7 @@ void main() {
     if (h > 0.02) c = mix(c, mix(band(h), c, 0.15), overlay * 0.9);
     c = mix(c, vec3(0.05), overlay * (1.0 - smoothstep(0.6, 1.6, line)) * step(0.5, h) * smoothstep(0.001, 0.004, change));
   }
+  if (hasRoom == 1 && side < 0.5) c = mix(c, vec3(0.725, 0.878, 0.353), 0.4 * texture(room, st).r * (1.0 - steep));
   if (brush.z > 0.0 && side < 0.5) {
     vec2 d2 = abs(uv * map - brush.xy);
     float d = brushShape == 1 ? max(d2.x, d2.y) : length(d2);
@@ -115,14 +117,14 @@ void main() {
   colour = vec4(c, 1.0);
 }`;
 
-const UNIFORMS = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'across', 'view', 'map', 'grid', 'rise', 'skirt', 'slab', 'unit', 'overlay', 'style', 'brush', 'brushShape', 'plain'];
+const UNIFORMS = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'across', 'view', 'map', 'grid', 'rise', 'skirt', 'slab', 'unit', 'overlay', 'style', 'brush', 'brushShape', 'plain', 'room', 'hasRoom'];
 
 export function createView(canvas, { onChange }) {
   const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
   if (!gl) return null;
   const program = link(gl);
   const at = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]));
-  const textures = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs'].map(() => gl.createTexture());
+  const textures = ['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'room'].map(() => gl.createTexture());
   /** Made with the first map, so an empty tab opens at once. */
   let tiles = null;
   const empty = gl.createVertexArray();
@@ -136,6 +138,8 @@ export function createView(canvas, { onChange }) {
   /** Map pixels to one TTS unit along the ground, which the rock is measured in. */
   let across = 100;
   let raised = true;
+  /** The room that is lit up. */
+  let lit = null;
   let frame = null;
 
   const rise = () => (raised ? unit : 0);
@@ -275,6 +279,21 @@ export function createView(canvas, { onChange }) {
       onChange();
     },
 
+    /** @param {?{rooms: Object, id: number}} next A room of `plan.rooms()`, or null for none. */
+    setRoom(next) {
+      if (next?.rooms === lit?.rooms && next?.id === lit?.id) return;
+      lit = next;
+      if (!next) return;
+      const { label, box } = next.rooms;
+      const mask = new Uint8Array(field.cols * field.rows);
+      const width = box.right - box.left + 1;
+      label.forEach((id, i) => {
+        if (id === next.id) mask[(box.top + Math.floor(i / width)) * field.cols + box.left + (i % width)] = 255;
+      });
+      use(7, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, field.cols, field.rows, 0, gl.RED, gl.UNSIGNED_BYTE, mask);
+    },
+
     /** From `wallColours`. */
     setWalls({ cols, rows, data }) {
       use(4, gl.NEAREST);
@@ -388,9 +407,10 @@ export function createView(canvas, { onChange }) {
       gl.useProgram(program);
       gl.bindVertexArray(empty);
       textures.forEach((texture, i) => {
+        if (i === 6) return; // the tiles, which are another sort of texture
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.uniform1i(at[['heights', 'art', 'light', 'kinds', 'walls', 'roofs'][i]], i);
+        gl.uniform1i(at[['heights', 'art', 'light', 'kinds', 'walls', 'roofs', 'tiles', 'room'][i]], i);
       });
       gl.activeTexture(gl.TEXTURE6);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
@@ -407,10 +427,27 @@ export function createView(canvas, { onChange }) {
       gl.uniform4f(at.brush, ...(brush ? [brush.x, brush.y, brush.radius, brush.fade] : [0, 0, 0, 0]));
       gl.uniform1i(at.brushShape, brush?.square ? 1 : 0);
       gl.uniform1i(at.plain, plain ? 1 : 0);
+      gl.uniform1i(at.hasRoom, lit ? 1 : 0);
       gl.uniform1i(at.skirt, 0);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
       gl.uniform1i(at.skirt, 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, (2 * (grid[0] - 1 + grid[1] - 1) + 1) * 2);
+    },
+    /** The whole map raised, as a canvas of its own. The view has to be drawn again after it. */
+    picture() {
+      const before = [{ ...camera }, raised, lit];
+      const { width, height } = field.map;
+      const shape = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      // So close that the map fills the picture, and its corners are cut off.
+      const tall = Math.max(height, width / Math.min(shape, 1.25)) * 0.58;
+      [raised, lit, frame] = [true, null, null];
+      Object.assign(camera, { x: width / 2, y: height / 2, tilt: 42, turn: -24, distance: tall / 2 / Math.tan(FIELD_OF_VIEW / 2) });
+      view.draw({ overlay: 0, style: 0, brush: null });
+      const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+      copy.getContext('2d').drawImage(canvas, 0, 0);
+      Object.assign(camera, before[0]);
+      [raised, lit, frame] = [before[1], before[2], null];
+      return copy;
     },
     error: () => gl.getError(),
   };

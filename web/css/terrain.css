@@ -188,21 +188,22 @@
 
 .variable-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.6rem 3.3rem;
-  grid-template-areas: 'name value bin' 'from from from' 'uses total total';
+  grid-template-columns: 1.8rem minmax(0, 1fr) 6.6rem;
+  grid-template-areas: 'grip name value' 'grip from from' 'grip uses total' 'tools tools tools';
   gap: 0.4rem 0.6rem;
   align-items: center;
-  padding: 0.9rem;
+  padding: 0.9rem 0.9rem 0.6rem 0.4rem;
   border-radius: 1.8rem;
   background: var(--tile);
 }
 
-.variable-row > :nth-child(1) { grid-area: name; }
-.variable-row > :nth-child(2) { grid-area: value; text-align: right; }
-.variable-row > :nth-child(3) { grid-area: bin; }
+.variable-row > .grip { grid-area: grip; }
+.variable-row > [aria-label='Name'] { grid-area: name; }
+.variable-row > [inputmode] { grid-area: value; text-align: right; }
 .variable-row > .between { grid-area: from; }
 .variable-row > .note { grid-area: uses; padding-left: 0.6rem; }
 .variable-row > .between .name { padding-left: 0.6rem; }
+.variable-row > .row-tools { grid-area: tools; }
 
 .variable-total {
   grid-area: total;
@@ -213,11 +214,107 @@
 }
 
 .is-large .variable-row {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8rem 7rem 3.3rem;
-  grid-template-areas: 'name from value total bin' 'uses uses uses uses uses';
+  grid-template-columns: 1.8rem minmax(0, 1fr) minmax(0, 1fr) 8rem 7rem;
+  grid-template-areas: 'grip name from value total' 'grip uses uses tools tools';
   gap: 0.4rem 1.2rem;
-  padding: 1.2rem;
+  padding: 1.2rem 1.2rem 0.6rem 0.6rem;
 }
+
+.is-large .variable-row > .row-tools,
+.is-large .variable-group > .row-tools {
+  justify-self: end;
+}
+
+.row-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+}
+
+.row-tools .switch {
+  gap: 0.4rem;
+  margin-right: auto;
+}
+
+.is-large .row-tools .switch {
+  margin-right: 0.6rem;
+}
+
+/* A row is as light as a switch that is off. */
+.row-tools .switch input:not(:checked) {
+  background: none;
+  box-shadow: inset 0 0 0 0.15rem var(--dim);
+}
+
+/* Small and quiet: there are many of them, and what is on should be what is seen. */
+.row-tools .small-button {
+  background: none;
+  color: var(--dim);
+}
+
+.row-tools .small-button.is-on {
+  background: none;
+  color: var(--hi);
+}
+
+.row-tools .small-button.is-on svg path,
+.variable-pick.is-star svg path {
+  fill: currentColor;
+}
+
+.variable-pick strong svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  display: inline;
+  margin-right: 0.4rem;
+  vertical-align: -0.15rem;
+}
+
+.variable-row.is-star {
+  background: var(--tile-up);
+  box-shadow: inset 0 0 0 0.2rem var(--hi);
+}
+
+.variable-row.is-star > [aria-label='Name'] {
+  color: var(--hi);
+}
+
+.variable-row.is-off > :is(input, .between, .variable-total) {
+  opacity: 0.5;
+}
+
+/* Locked, it is read and not typed in. */
+.variable-row.is-locked > :is(input, .between) {
+  opacity: 1;
+}
+
+.variable-row.is-locked > input.box {
+  border-color: transparent;
+  background: none;
+}
+
+.variable-group {
+  display: grid;
+  grid-template-columns: 1.8rem auto minmax(0, 1fr);
+  gap: 0.4rem 0.6rem;
+  align-items: center;
+  margin-top: 0.6rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 1.2rem;
+}
+
+.variable-group > .note { display: none; }
+.variable-group > .row-tools { grid-column: 1 / -1; }
+.is-large .variable-group { grid-template-columns: 1.8rem auto minmax(0, 1fr) auto auto; }
+.is-large .variable-group > .note { display: block; }
+.is-large .variable-group > .row-tools { grid-column: auto; }
+
+.variable-group > .small-button { background: none; }
+.variable-group.is-folded > .small-button svg { rotate: -90deg; }
+
+.variable-row.in-group { margin-left: 0.6rem; }
+.is-large .variable-row.in-group { margin-left: 1.8rem; }
 
 .offset {
   display: grid;
@@ -232,6 +329,12 @@
 }
 
 /* The little button beside a number, and the variable it comes from. */
+.beside-number {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .link-button {
   align-self: center;
   display: grid;
@@ -281,8 +384,17 @@
   width: 12rem;
 }
 
+#tiles-panel .between > .box {
+  flex: 0 0 6rem;
+}
+
+/* The tools do nothing while the tiles are being sized. */
+body:has(#tiles-panel:not([hidden])) :is(#terrain-panel, .foot .hint-line) {
+  visibility: hidden;
+}
+
 /* Beside the light, when that is open. */
-body:has(#light-panel:not([hidden])) .gizmo {
+body:has(:is(#light-panel, #tiles-panel):not([hidden])) .gizmo {
   right: calc(var(--gap) + var(--card) + 1.2rem);
 }
 
@@ -354,4 +466,36 @@ body:has(#light-panel:not([hidden])) .gizmo {
   position: absolute;
   right: -0.3rem;
   bottom: -0.6rem;
+}
+
+/* Over the tools: Ctrl turns snapping off, and this lights up while it does. */
+.snap-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 1.2rem 0.45rem 0.6rem;
+  border-radius: 1.35rem;
+  background: var(--note);
+  color: #f4f4f1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.snap-pill kbd {
+  padding: 0.15rem 0.85rem;
+  border-radius: 0.8rem;
+  background: var(--tile);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+}
+
+.snap-pill.is-on {
+  background: var(--hi);
+  color: var(--on);
+}
+
+.snap-pill.is-on kbd {
+  background: var(--on);
+  color: var(--hi);
 }

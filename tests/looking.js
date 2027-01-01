@@ -141,7 +141,7 @@ try {
   await rightDrag();
   now = await camera();
   check('the right button slides here too', now.tilt === 90 && now.turn === 0 && now.x !== was.x, [was, now]);
-  await run(`T.change({ tool: 'round' });`);
+  await run(`T.change({ tool: 'brush' });`);
   const lines = await run(`T.renderNow(); const c = $('#overlay') ?? document.querySelectorAll('canvas')[1]; const p = T.view.project(1800, 1730); const k = c.width / c.clientWidth; return c.getContext('2d').getImageData(p.x * k - 1, p.y * k - 5, 2, 10).data.some((v, i) => i % 4 === 3 && v > 0);`);
   check('the outlines are there with a brush as well', lines);
   await key('w');

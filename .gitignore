@@ -5,3 +5,5 @@
 .cache/
 .data/
 node_modules/
+# Only on the PC of the one who makes the app (src-tauri/build.rs).
+/src-tauri/chat/

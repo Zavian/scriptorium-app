@@ -13,8 +13,8 @@
 /** `[id, name, letter]`. Tools stand in the bar, in this order until they are moved. */
 const APPS = {
   terrain: {
-    tools: [['edit', 'Select', 'v'], ['outline', 'Outline', 'p'], ['round', 'Round brush', 'b'], ['square', 'Square brush', 's'], ['erase', 'Eraser', 'x'], ['slope', 'Slope', 'r'], ['smooth', 'Smooth', 'e'], ['sides', 'Change sides', 'c'], ['pick', 'Pick a height', 'i'], ['variables', 'Variables']],
-    more: [['stand', 'Stand it on a face', 'a'], ['match', 'Same height as another', 'n'], ['magnet', 'Snapping on and off', 'm'], ['tilt', 'Look from the side', 't'], ['flat', 'Flat while it is held', 'f'], ['side', 'Side view', 'h'], ['light', 'Light', 'l'], ['lock', 'Lock the view', 'k'], ['trace', 'Tracing view', 'w'], ['model', 'The finished 3D model', 'g']],
+    tools: [['edit', 'Select', 'v'], ['outline', 'Outline', 'p'], ['walls', 'Walls', 's'], ['brush', 'Brush', 'b'], ['erase', 'Eraser', 'x'], ['slope', 'Slope', 'r'], ['smooth', 'Smooth', 'e'], ['sides', 'Change sides', 'c'], ['variables', 'Variables']],
+    more: [['stand', 'Stand it on a face', 'a'], ['match', 'Same height as another', 'n'], ['magnet', 'Snapping on and off', 'm'], ['portal', 'Portal: an opening in a wall', 'd'], ['flip', 'Change the side a wall is on', 'o'], ['tilt', 'Look from the side', 't'], ['flat', 'Flat while it is held', 'f'], ['side', 'Side view', 'h'], ['light', 'Light', 'l'], ['lock', 'Lock the view', 'k'], ['trace', 'Tracing view', 'w'], ['model', 'The finished 3D model', 'g']],
   },
   diorama: {
     tools: [['select', 'Select', 'v'], ['draw', 'Draw a layer', 'p'], ['detect', 'Detect', 'd'], ['isolate', 'Show only this', 'i'], ['new-group', 'New group'], ['preview-3d', 'See it in 3D']],
@@ -26,6 +26,9 @@ const APPS = {
   },
 };
 
+/** What a tool was called in an older version, so a place or a letter it was given stays. */
+const WAS = { round: 'brush' };
+
 const { tools = [], more = [] } = APPS[document.documentElement.dataset.tool] ?? {};
 const KEPT = `scriptorium.keys.${document.documentElement.dataset.tool}`;
 const LETTER = /^\p{L}$/u;
@@ -35,11 +38,12 @@ const listeners = new Set();
 
 try {
   const kept = JSON.parse(localStorage.getItem(KEPT)) ?? {};
-  const known = (Array.isArray(kept.order) ? kept.order : []).filter((id, i, all) => now.order.includes(id) && all.indexOf(id) === i);
+  const nowCalled = (id) => (Object.hasOwn(WAS, id) ? WAS[id] : id);
+  const known = (Array.isArray(kept.order) ? kept.order : []).map(nowCalled).filter((id, i, all) => now.order.includes(id) && all.indexOf(id) === i);
   // A tool that is new in this version goes where it stands by itself.
   for (const [i, id] of now.order.entries()) if (!known.includes(id)) known.splice(i, 0, id);
   now.order = known;
-  const chosen = Object.entries(kept.keys ?? {}).filter(([id, key]) => now.keys.has(id) && (key === null || LETTER.test(key)));
+  const chosen = Object.entries(kept.keys ?? {}).map(([id, key]) => [nowCalled(id), key]).filter(([id, key]) => now.keys.has(id) && (key === null || LETTER.test(key)));
   for (const [id, key] of chosen) give(id, key);
 } catch { /* the usual ones then */ }
 

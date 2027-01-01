@@ -125,11 +125,11 @@ try {
   await run(`$('#menu-example').click();`);
   await until('window.terrain.field && !$("#view-trace").disabled');
   const first = await bar();
-  check('it starts as it always was', first === 'edit outline round square erase slope smooth sides pick variables', first);
+  check('it starts as it always was', first === 'edit outline walls brush erase slope smooth sides variables', first);
   await drag('erase', 'outline');
   const moved = await run(`return { on: $('.tool.is-on').id, two: $('.tool:nth-child(2)').querySelector('.tool-key').textContent, name: $('#tool-outline').title };`);
-  check('number 5 becomes number 2, and the rest move up', (await bar()) === 'edit erase outline round square slope smooth sides pick variables' && moved.two === '2' && /3 or P/.test(moved.name), moved);
-  check('moving one does not pick it', moved.on === 'tool-round', moved);
+  check('number 5 becomes number 2, and the rest move up', (await bar()) === 'edit erase outline walls brush slope smooth sides variables' && moved.two === '2' && /3 or P/.test(moved.name), moved);
+  check('moving one does not pick it', moved.on === 'tool-brush', moved);
   await run(`document.activeElement.blur?.();`);
   await drag('variables', 'edit', { drop: false });
   await key('Escape');
@@ -145,8 +145,8 @@ try {
 
   await click('#tool-bindings');
   await bind('outline', 'b');
-  const swapped = await run(`return { outline: $('[data-binds=outline]').textContent, round: $('[data-binds=round]').textContent, say: $('#bindings-say').textContent, title: $('#tool-outline').title };`);
-  check('a letter that is taken is swapped, and it says so', swapped.outline === 'B' && swapped.round === 'P' && /Round brush had B/.test(swapped.say) && /or B\)/.test(swapped.title), swapped);
+  const swapped = await run(`return { outline: $('[data-binds=outline]').textContent, brush: $('[data-binds=brush]').textContent, say: $('#bindings-say').textContent, title: $('#tool-outline').title };`);
+  check('a letter that is taken is swapped, and it says so', swapped.outline === 'B' && swapped.brush === 'P' && /Brush had B/.test(swapped.say) && /or B\)/.test(swapped.title), swapped);
   await click('[data-binds="light"]');
   await key('5');
   check('a number is refused', await run(`return $('[data-binds=light]').classList.contains('is-waiting') && /Only letters/.test($('#bindings-say').textContent);`));
@@ -159,7 +159,7 @@ try {
   await key('b');
   check('the new letter works', (await run(`return terrain.state.tool;`)) === 'outline');
   await run(`$('#menu-keys').click();`);
-  check('the list of keys has it too', await run(`return [...$('#keys-window').querySelectorAll('kbd')].some((node) => node.textContent === 'V X B P S R E C I');`), await run(`return all('#keys-window kbd').slice(0, 3).map((node) => node.textContent);`));
+  check('the list of keys has it too', await run(`return [...$('#keys-window').querySelectorAll('kbd')].some((node) => node.textContent === 'V X B S P R E C');`), await run(`return all('#keys-window kbd').slice(0, 3).map((node) => node.textContent);`));
   await key('Escape');
   await run('return terrain.autosave.saveNow();');
   await open('terrain.html');
@@ -167,6 +167,13 @@ try {
   await click('#tool-bindings');
   await click('#bindings-reset');
   check('and goes back to how it was', (await bar()) === first && (await run(`return $('[data-binds=outline]').textContent === 'P' && $('#bindings-reset').disabled && !localStorage.getItem('scriptorium.keys.terrain');`)));
+
+  // Made with 0.2, when the round and the square brush were two tools and there was one to pick a height.
+  await run(`localStorage.setItem('scriptorium.keys.terrain', JSON.stringify({ order: ['edit', 'square', 'round', 'pick', 'outline', 'erase', 'slope', 'smooth', 'sides', 'variables'], keys: { round: 'q', pick: 'u' } }));`);
+  await open('terrain.html');
+  const older = [await bar(), await run(`return [$('#tool-brush').title, $('#tool-walls').title];`)];
+  check('a bar from before that keeps its order and letters', older[0] === 'edit brush walls outline erase slope smooth sides variables' && /or Q\)/.test(older[1][0]) && /or S\)/.test(older[1][1]), older);
+  await run(`localStorage.removeItem('scriptorium.keys.terrain');`);
 
   // --- Diorama -----------------------------------------------------------------------------
   await open('diorama.html?fresh=1');

@@ -154,7 +154,7 @@ export function createShapeInspector({
     if (!result.ok) onSitsOnRefused(result.reason);
     sync.update();
   } });
-  const pick = smallButton({ icon: 'pick', label: 'Pick', title: 'Then click the layer it stands on, on the map or in the stack', id: 'shape-sits-on-pick', onClick: () => onPickParent(pickingParentFor() === shape().id ? null : shape().id) });
+  const pick = smallButton({ icon: 'height', label: 'Pick', title: 'Then click the layer it stands on, on the map or in the stack', id: 'shape-sits-on-pick', onClick: () => onPickParent(pickingParentFor() === shape().id ? null : shape().id) });
   watch(() => pick.classList.toggle('is-on', Boolean(shape()) && pickingParentFor() === shape().id));
   sitsOn.append(pick);
 

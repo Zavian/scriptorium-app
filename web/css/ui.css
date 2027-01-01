@@ -296,7 +296,10 @@ a.button.is-main:hover {
 
 .round-button.is-on,
 .small-button.is-on,
-.button.is-on {
+.button.is-on,
+.round-button.is-on:hover:enabled,
+.small-button.is-on:hover:enabled,
+.button.is-on:hover:enabled {
   background: var(--hi);
   color: var(--on);
 }
@@ -654,6 +657,25 @@ a.button.is-main:hover {
 
 .tool-bar.is-moving .tool-key {
   visibility: hidden;
+}
+
+/* Grows out of the bar over the tool it belongs to. */
+.tool-sub {
+  position: absolute;
+  bottom: calc(100% - 1.2rem);
+  margin-left: -0.45rem;
+  padding: 0.45rem 0.45rem 1.2rem;
+  border-radius: 1.8rem 1.8rem 0 0;
+  box-shadow: none;
+}
+
+.tool-sub .tool {
+  height: 4.8rem;
+  padding-top: 0;
+}
+
+.foot.has-sub > .tool-row {
+  margin-top: 4.5rem;
 }
 
 .tool-key {
@@ -1553,15 +1575,35 @@ textarea.box {
   opacity: 0.45;
 }
 
-.layer-row.is-dragging {
+:is(.layer-row, .can-move).is-dragging {
   opacity: 0.5;
 }
 
-.layer-row.drop-above {
+:is(.layer-row, .can-move).drop-above {
   box-shadow: 0 -0.35rem 0 -0.05rem var(--hi);
 }
 
-.layer-row.drop-below {
+/* What a row is moved by (ui/drag-rows.js). */
+.grip {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 1.8rem;
+  border-radius: 0.6rem;
+  color: var(--dim);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:hover {
+  color: var(--ink);
+}
+
+.grip:active {
+  cursor: grabbing;
+}
+
+:is(.layer-row, .can-move).drop-below {
   box-shadow: 0 0.35rem 0 -0.05rem var(--hi);
 }
 

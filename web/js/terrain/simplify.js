@@ -6,10 +6,36 @@
  * So it starts as two triangles and keeps adding the one point the surface is furthest
  * from, keeping the triangles well shaped as it goes (Garland and Heckbert's greedy
  * insertion). It stops when nothing is off by more than `tolerance`, or at `limit`.
+ *
+ * AN EDGE MAY LIE ONE POINT OF THE GRID BESIDE ITS PLACE, which nobody sees. Without that a
+ * wall at a slant needs a point at every step it takes across the grid, a dungeon of them
+ * needs more points than there are, and the walls that come last are left with gaps and slabs.
  */
+
+/** The lowest and the highest there is within one point of each. */
+function around({ heights, cols, rows }) {
+  const [low, high] = [Float32Array.from(heights), Float32Array.from(heights)];
+  const spread = (list, pick) => {
+    const before = Float32Array.from(list);
+    for (let i = 0; i < before.length; i += 1) {
+      const x = i % cols;
+      if (x) list[i] = pick(list[i], before[i - 1]);
+      if (x < cols - 1) list[i] = pick(list[i], before[i + 1]);
+    }
+    const wide = Float32Array.from(list);
+    for (let i = 0; i < wide.length; i += 1) {
+      if (i >= cols) list[i] = pick(list[i], wide[i - cols]);
+      if (i < cols * (rows - 1)) list[i] = pick(list[i], wide[i + cols]);
+    }
+  };
+  spread(low, (a, b) => (b < a ? b : a));
+  spread(high, (a, b) => (b > a ? b : a));
+  return { low, high };
+}
 
 /** @returns {{points: number[], triangles: number[], error: number}} `points` are x, y pairs of the grid. */
 export function simplify({ heights, cols, rows }, { limit, tolerance }) {
+  const { low, high } = around({ heights, cols, rows });
   const points = [];
   const triangles = [];
   /** The matching corner in the triangle across each edge, or -1. Edge e runs from corner e to the next. */
@@ -66,10 +92,12 @@ export function simplify({ heights, cols, rows }, { limit, tolerance }) {
           continue;
         }
         entered = true;
-        const off = Math.abs(za * wa + zb * wb + zc * wc - height(x, y));
+        const z = za * wa + zb * wb + zc * wc;
+        const i = y * cols + x;
+        const off = z < low[i] ? low[i] - z : z > high[i] ? z - high[i] : 0;
         if (off > most) {
           most = off;
-          at = y * cols + x;
+          at = i;
         }
       }
     }

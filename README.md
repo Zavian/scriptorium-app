@@ -28,6 +28,8 @@ Windows may warn you the first time, because the app is not signed: choose "More
 <img src="docs/images/terrain.jpg" alt="A castle raised out of a flat battlemap, with battlements, roofs and stone walls">
 
 - **Draw round it, pull it up.** Outlines snap to the lines of the map, and an arrow sets how high they stand.
+- **Walls and rooms** in one outline: click from wall to wall to divide it, take a piece out for a doorway, give each room its own floor, and draw platforms, pits and stairs in it.
+- **Straight lines without effort.** Points and sides snap level, to angles and to guides you draw yourself.
 - **Ramps, stairs, roofs and battlements** are one click on an outline.
 - **Brushes** for hills, cliffs and everything that is not straight, and an eraser that gives the outline back.
 - **Walls in rock, stone blocks or plain**, in the colours of your own map.
@@ -54,7 +56,7 @@ Windows may warn you the first time, because the app is not signed: choose "More
 
 ## Straight to Tabletop Simulator
 
-**Send to TTS** puts a terrain, a 3D diorama or a handout on the table of the game that is open on your PC. Send it again and it is replaced where it lies. Minis stand upright on slopes, too.
+**Send to TTS** puts a terrain, a 3D diorama or a handout on the table of the game that is open on your PC. Send it again and it is replaced where it lies. Minis stand upright on slopes, too. **Size it by tiles** finds the tiles on your map and makes one of them a square of your table.
 
 It asks which way:
 

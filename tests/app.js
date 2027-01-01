@@ -7,6 +7,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { appEnv } from './lib/app-env.js';
 import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -42,9 +43,10 @@ const server = createServer((request, response) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 
-const env = { ...process.env, SCRIPTORIUM_NO_OPEN: '1', SCRIPTORIUM_HOME: home, SCRIPTORIUM_UPDATES: `http://127.0.0.1:${server.address().port}`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+const env = { ...appEnv(home, PORT), SCRIPTORIUM_UPDATES: `http://127.0.0.1:${server.address().port}` };
 const app = spawn(exe, [], { env, stdio: 'inherit' });
 let page = null;
+let reopened = null;
 const run = (code) => page.evaluate(`(async () => { ${code} })()`);
 async function until(code) {
   for (let i = 0; i < 150; i += 1) {
@@ -155,12 +157,26 @@ try {
   const again = await run(`return (await (await fetch('/api/place')).json()).folder;`);
   await sleep(500);
   check('it restarts as the new one, on the same work, and clears the old one away', again === other && app.exitCode !== null && readdirSync(program).join() === 'Scriptorium app.exe', [again, app.exitCode, readdirSync(program)]);
+
+  await run(`localStorage.removeItem('scriptorium.look.handouts'); location.href = '/editor.html';`);
+  await until('window.scriptorium?.booted');
+  await until(`localStorage.getItem('scriptorium.look.handouts')`);
+  const look1 = await run(`return localStorage.getItem('scriptorium.look.handouts');`);
+  await run(`await scriptorium.autosave.saveNow(); fetch('/api/window/close', { method: 'POST' });`).catch(() => {});
+  await sleep(2500);
+  page.leave();
+  reopened = spawn(exe, [], { env, stdio: 'inherit' });
+  await attach();
+  await until(`document.querySelectorAll('.start-card').length === 3`);
+  const shownThere = await run(`return [localStorage.getItem('scriptorium.look.handouts') === ${JSON.stringify(look1)}, Boolean(document.querySelector('[data-tool=handouts] .start-look'))];`);
+  check('closed while at work, it still has the picture of it', look1?.length > 1000 && shownThere.every(Boolean), shownThere);
 } catch (error) {
   check('the run went on to the end', false, error.stack);
 }
 await run(`fetch('/api/window/close', { method: 'POST' });`).catch(() => {});
 await sleep(500);
 app.kill();
+reopened?.kill();
 server.close();
 console.log(`\n${passed} passed, ${failed} failed.`);
 process.exit(failed ? 1 : 0);

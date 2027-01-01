@@ -55,7 +55,7 @@ export function numberBox({ read, write, min, max, step = 1, live = false, plus 
     box.value = text();
   };
   const box = el('input', {
-    type: 'text', inputmode: 'decimal', autocomplete: 'off', title: 'A number, or a sum like 3.7-3.4', ...props,
+    type: 'text', inputmode: 'decimal', title: 'A number, or a sum like 3.7-3.4', ...props,
     on: {
       focus,
       input: () => live && plain(box.value) && put(sum(box.value)),

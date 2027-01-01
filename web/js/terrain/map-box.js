@@ -13,7 +13,7 @@ export function createMapBox({ host, view, getSource, onSide, onLight, onFit, is
   const canvas = el('canvas', { width: WIDE, height: 300 });
   const here = el('span', { class: 'height-here', id: 'terrain-under' });
   const map = el('div', { class: 'mini-map', title: 'Drag to move over the map' }, canvas, here);
-  const side = button({ id: 'side-toggle', icon: 'pick', text: 'Side view', onClick: onSide });
+  const side = button({ id: 'side-toggle', icon: 'height', text: 'Side view', onClick: onSide });
   const light = button({ id: 'light-toggle', icon: 'sun', text: 'Light', onClick: onLight });
   const node = el('aside', { class: 'floating map-box', 'aria-label': 'The whole map' }, map, side, light,
     el('div', { class: 'between' },

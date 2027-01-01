@@ -47,6 +47,9 @@ export async function openNews() {
   const say = note('', { id: 'news-say', role: 'status' });
   const look = button({ id: 'news-look', text: 'Look for a new version', line: 'again', onClick: () => show(true) });
   const install = statusButton({ id: 'news-install', text: 'Get it', hidden: true, line: 'down', main: true, on: { click: () => (ready ? restart() : put()) } });
+  // For telling what went wrong in which build. Two of the same version can differ.
+  let build = '';
+  const copy = button({ id: 'news-build', text: '', title: 'Copy this, to say which build you have', line: 'copy', hidden: true, onClick: () => navigator.clipboard.writeText(build).then(() => (say.textContent = 'Copied.'), () => (say.textContent = 'Windows would not let it copy.')) });
   let ready = false;
   let busy = false;
 
@@ -58,6 +61,9 @@ export async function openNews() {
     list.replaceChildren(...known.news.map((one) => about(one, true)), ...versions(known.changes).map((one) => about(one)));
     const [newest] = known.news;
     install.hidden = !newest;
+    build = `Scriptorium ${known.version}, build ${known.build}`;
+    copy.hidden = !known.build;
+    if (known.build) setText(copy, `Build ${known.build.split(',')[0]}`);
     look.hidden = Boolean(newest);
     if (newest) setText(install, `Get ${newest.version}`);
     say.textContent = newest ? `You have ${known.version}. Your work stays as it is.` : fresh && known.error ? `${known.error}.` : fresh && known.looks ? `You have ${known.version}, the newest there is.` : known.version ? `You have ${known.version}.` : '';
@@ -77,7 +83,7 @@ export async function openNews() {
 
   const shown = modal({ id: 'news-window', label: 'What’s new', width: '64rem', canClose: () => !busy, inside: [
     windowHead('What’s new', null, roundButton({ line: 'close', label: 'Close', onClick: () => shown.close() })),
-    list, el('div', { class: 'between news-foot' }, say, look, install)] });
+    list, el('div', { class: 'between news-foot' }, say, copy, look, install)] });
   await show();
   (install.hidden ? look : install).focus({ preventScroll: true });
 }

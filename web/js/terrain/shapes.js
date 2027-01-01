@@ -1,6 +1,6 @@
 /**
  * shapes.js -- what an outline can be besides flat: a ramp, stairs or a roof, and the
- * battlements on its edge (CLAUDE.md decision 65).
+ * battlements on its edge (CLAUDE.md decision 65). Walls and rooms are rooms.js.
  *
  * ONE ARROW, `turn`, IS ALL THE DIRECTION THERE IS, and it points uphill. A ramp always
  * runs the whole length of its outline along that arrow, so reshaping the outline never
@@ -11,6 +11,8 @@
  * by themselves where two edges are equally far, where a map draws them. A round tower
  * gets a cone.
  */
+
+import { readWalls } from './rooms.js';
 
 export const FORMS = Object.freeze([['flat', 'Flat'], ['ramp', 'Ramp'], ['stairs', 'Stairs'], ['hip', 'Roof, slopes on all sides'], ['gable', 'Roof, two slopes']]);
 export const isForm = (form) => FORMS.some(([id]) => id === form);
@@ -23,7 +25,7 @@ export const RISE = Object.freeze({ min: 0.1, max: 10, default: 1.5 });
 export const TREAD = Object.freeze({ min: 10, max: 400, default: 50 });
 export const CROWN = Object.freeze({ height: { min: 0.1, max: 2 }, thick: { min: 10, max: 200 }, gap: { min: 10, max: 400 } });
 /** What a new area is unless something else is said. */
-export const PLAIN = Object.freeze({ form: 'flat', rise: RISE.default, turn: null, tread: TREAD.default, crown: null });
+export const PLAIN = Object.freeze({ form: 'flat', rise: RISE.default, turn: null, tread: TREAD.default, crown: null, walls: null, cut: false });
 /** The ones of them that change where an area is high. */
 export const FORM_KEYS = Object.freeze(Object.keys(PLAIN));
 /** More edges than this and measuring to each of them would slow a drag down. */
@@ -44,6 +46,8 @@ export function readForm(raw) {
     turn: Number.isFinite(raw?.turn) ? raw.turn : null,
     tread: within(raw?.tread, TREAD, TREAD.default),
     crown: whole ? Object.fromEntries(Object.entries(CROWN).map(([key, range]) => [key, within(crown[key], range)])) : null,
+    walls: readWalls(raw?.walls),
+    cut: raw?.cut === true,
   };
 }
 

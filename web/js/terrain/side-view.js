@@ -41,14 +41,14 @@ export function createSideView({ host, getField, state, change, select, selected
   function outlineOf(area, field) {
     const kept = outlines.get(area);
     if (kept?.from === state.sideFrom) return kept.line;
-    const { box, mask, lift, merlon } = area;
+    const { box, mask, lift, wall, merlon } = area;
     const width = box.right - box.left + 1;
     const flat = state.sideFrom === 'south' || state.sideFrom === 'north';
     const tops = new Float32Array(flat ? width : box.bottom - box.top + 1).fill(-1);
     for (let i = 0; i < mask.length; i += 1) {
       if (mask[i] < 0.5) continue;
       const at = flat ? i % width : Math.floor(i / width);
-      const top = (lift ? lift[i] : 0) + (merlon?.[i] ? merlon[i] * area.crown.height : 0);
+      const top = (wall ? (wall.cover[i] >= 0.5 ? wall.value[i] / wall.cover[i] - area.height : 0) : lift ? lift[i] : 0) + (merlon?.[i] ? merlon[i] * area.crown.height : 0);
       if (top > tops[at]) tops[at] = top;
     }
     const line = [];

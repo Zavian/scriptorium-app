@@ -15,6 +15,8 @@
  */
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
+  // Or the browser hangs a list of its own under it, with what was typed there before.
+  if (tag === 'input') node.autocomplete = 'off';
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) continue;
     if (key === 'value') continue; // applied after the children; see below

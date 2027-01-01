@@ -253,7 +253,7 @@ export function createCard({ host, sync, store, brush, getScene, getTool, action
   };
   const worn = () => (single() ? first().mask : null);
   const brushing = when(['brush'],
-    tiles({ watch, id: 'brush-mode', label: 'The brush', columns: 2, items: [['hide', 'Wear away', drawn('erase')], ['reveal', 'Bring back', drawn('round')]], read: () => brush.settings.mode, write: (brushMode) => setBrush({ mode: brushMode }) }),
+    tiles({ watch, id: 'brush-mode', label: 'The brush', columns: 2, items: [['hide', 'Wear away', drawn('erase')], ['reveal', 'Bring back', drawn('brush')]], read: () => brush.settings.mode, write: (brushMode) => setBrush({ mode: brushMode }) }),
     slider({ watch, label: 'Size', id: 'brush-size', min: BRUSH_LIMITS.minSize, max: BRUSH_LIMITS.maxSize, unit: 'px', curve: doubling(BRUSH_LIMITS.minSize, BRUSH_LIMITS.maxSize), read: () => brush.settings.size, write: (size) => setBrush({ size }) }),
     slider({ watch, label: 'Hard edge', id: 'brush-hardness', ...percent, read: () => brush.settings.hardness * 100, write: (value) => setBrush({ hardness: value / 100 }) }),
     slider({ watch, label: 'Strength', id: 'brush-opacity', ...percent, min: 1, read: () => brush.settings.opacity * 100, write: (value) => setBrush({ opacity: value / 100 }) }),

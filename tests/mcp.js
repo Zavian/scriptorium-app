@@ -6,6 +6,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { appEnv } from './lib/app-env.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import { createInterface } from 'node:readline';
 
 const EXE = path.resolve(process.argv[2] ?? 'target/debug/scriptorium.exe');
 const HOME = path.resolve(process.env.MCP_HOME ?? '.data/mcp');
-const env = { ...process.env, SCRIPTORIUM_NO_OPEN: '1', SCRIPTORIUM_HOME: HOME };
+const env = appEnv(HOME);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let passed = 0;
 let failed = 0;

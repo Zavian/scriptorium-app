@@ -9,28 +9,18 @@
  * SCRIPTORIUM_EXE says which .exe carries the message, LOOK_PNG where the picture goes.
  */
 
-import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { callApp } from './lib/app.js';
 
-const exe = process.env.SCRIPTORIUM_EXE ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'target', 'release', 'scriptorium.exe');
 const [what, first, second] = process.argv.slice(2);
-const call = what === 'run' ? { name: 'run_in_app', arguments: { code: first } }
-  : what === 'devtools' ? { name: 'devtools', arguments: { method: first, params: JSON.parse(second ?? '{}') } }
-    : { name: 'look_at_app', arguments: {} };
-const relay = spawn(exe, ['--mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
-relay.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: call })}\n`);
-createInterface({ input: relay.stdout }).once('line', (line) => {
-  const { result } = JSON.parse(line);
-  console.log(result.content[0].text);
-  const picture = result.content[1]?.data;
-  if (picture) {
-    const file = path.resolve(process.env.LOOK_PNG ?? 'look.png');
-    writeFileSync(file, Buffer.from(picture, 'base64'));
-    console.log(file);
-  }
-  relay.stdin.end();
-  process.exitCode = result.isError ? 1 : 0;
-});
+const { text, picture, error } = await (what === 'run' ? callApp('run_in_app', { code: first })
+  : what === 'devtools' ? callApp('devtools', { method: first, params: JSON.parse(second ?? '{}') })
+    : callApp('look_at_app'));
+console.log(error ?? text);
+if (picture) {
+  const file = path.resolve(process.env.LOOK_PNG ?? 'look.png');
+  writeFileSync(file, picture);
+  console.log(file);
+}
+process.exitCode = error ? 1 : 0;

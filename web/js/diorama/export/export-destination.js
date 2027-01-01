@@ -221,9 +221,12 @@ export async function writeModelToServer({ project, fileName, blob }) {
  * With `to: 'zaes'` it is uploaded first, over the version that was there.
  * @returns {Promise<{ok: true, heard: boolean, replaced?: boolean, wide?: number, deep?: number, shared: boolean} | {ok: false, error: string}>}
  */
-export async function putOnTable({ project, fileName, to = 'here' }) {
+export async function putOnTable({ project, fileName, to = 'here', tiles = null }) {
   const shared = to === 'zaes';
   const query = new URLSearchParams({ project, name: fileName });
+  // How many tiles wide the map is, and how wide one of them is; without that, as wide as the table's grid.
+  if (tiles) query.set('tiles', tiles.across);
+  if (tiles?.unit) query.set('tile', tiles.unit);
   // The end of a long name is what tells a terrain from a diorama.
   if (shared) for (const [name, value] of Object.entries({ to, folder: slugSegment(project, 'project'), target: slugSegment(fileName.replace(/\.glb$/i, '').slice(-64), 'model') })) query.set(name, value);
   try {

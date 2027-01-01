@@ -32,9 +32,24 @@ fn script(work: &str, job: &Value) -> String {
     format!("{}\n{work}", include_str!("tts-common.lua").replace("@JOB@", &job))
 }
 
-fn model_job(source: &str, project: &str, name: &str, nonce: &str) -> String {
+/// The size a model gets on the table: how many tiles wide the map is, and how wide one of them is
+/// there. Without that last one it is as wide as a square of the table's own grid.
+#[derive(Clone, Copy)]
+pub struct Tiles {
+    across: f64,
+    unit: Option<f64>,
+}
+
+impl Tiles {
+    pub fn read(across: Option<String>, unit: Option<String>) -> Option<Self> {
+        let number = |text: Option<String>, most: f64| text.and_then(|text| text.parse::<f64>().ok()).filter(|value| *value > 0.01 && *value <= most);
+        number(across, 1000.0).map(|across| Tiles { across, unit: number(unit, 100.0) })
+    }
+}
+
+fn model_job(source: &str, project: &str, name: &str, nonce: &str, tiles: Option<Tiles>) -> String {
     let title = names::stem(name, names::MODEL).replace(['_', '-'], " ");
-    script(include_str!("tts-model.lua"), &json!({ "nonce": nonce, "memo": format!("scriptorium:{project}/{name}"), "title": title, "source": source, "script": include_str!("tts-minis.lua") }))
+    script(include_str!("tts-model.lua"), &json!({ "nonce": nonce, "memo": format!("scriptorium:{project}/{name}"), "title": title, "source": source, "script": include_str!("tts-minis.lua"), "across": tiles.map(|tiles| tiles.across), "tile": tiles.and_then(|tiles| tiles.unit) }))
 }
 
 /// A page is a picture saved in the project's folder, which only this PC can read, or a link.
@@ -101,7 +116,7 @@ fn answer(listener: &TcpListener, nonce: &str) -> Result<Value, String> {
 
 /// Puts a saved model on the table. `upload` gives it a link that everyone at the table can open;
 /// without one TTS reads the file itself, which only this PC can.
-pub fn send(root: &Path, project: &str, name: &str, upload: Option<&dyn Fn(&[u8]) -> Result<String, (u16, String)>>) -> Reply {
+pub fn send(root: &Path, project: &str, name: &str, upload: Option<&dyn Fn(&[u8]) -> Result<String, (u16, String)>>, tiles: Option<Tiles>) -> Reply {
     if !names::safe_segment(project) || !names::safe_file(name, names::MODEL) {
         return Reply::error(400, "Unacceptable project or file name");
     }
@@ -118,7 +133,7 @@ pub fn send(root: &Path, project: &str, name: &str, upload: Option<&dyn Fn(&[u8]
         },
     };
     let nonce = crate::now_iso();
-    run(&model_job(&source, project, name, &nonce), &nonce)
+    run(&model_job(&source, project, name, &nonce, tiles), &nonce)
 }
 
 /// Has TTS run a script, and waits for it to say how that went.
@@ -132,7 +147,7 @@ fn run(script: &str, nonce: &str) -> Reply {
     }
     match listener.map(|listener| answer(&listener, nonce)) {
         None => Reply::json(200, &json!({ "ok": true, "heard": false })),
-        Some(Ok(said)) => Reply::json(200, &json!({ "ok": true, "heard": true, "replaced": said["replaced"], "wide": said["wide"], "deep": said["deep"], "pages": said["pages"] })),
+        Some(Ok(said)) => Reply::json(200, &json!({ "ok": true, "heard": true, "replaced": said["replaced"], "wide": said["wide"], "deep": said["deep"], "tile": said["tile"], "pages": said["pages"] })),
         Some(Err(why)) => Reply::error(502, &why),
     }
 }
@@ -143,10 +158,20 @@ mod tests {
 
     #[test]
     fn the_script_holds_the_file_and_nothing_can_end_its_text_early() {
-        let text = model_job(&address(Path::new("D:\\my maps\\a#b\\x.glb")), "My map", "x.glb", "n");
+        let text = model_job(&address(Path::new("D:\\my maps\\a#b\\x.glb")), "My map", "x.glb", "n", None);
         assert!(text.contains("file:///D:/my%20maps/a%23b/x.glb"));
         assert!(text.contains("scriptorium:My map/x.glb") && !text.contains("@JOB@"));
         assert_eq!(text.matches("]==]").count(), 1);
+        assert!(text.contains("\"across\":null"));
+    }
+
+    #[test]
+    fn a_model_is_sized_by_tiles_only_when_the_numbers_make_sense() {
+        let read = |across: &str, tile: Option<&str>| Tiles::read(Some(across.into()), tile.map(Into::into));
+        assert!(["", "x", "0", "-4", "NaN", "inf", "99999"].iter().all(|across| read(across, None).is_none()));
+        assert!(read("25", Some("nonsense")).unwrap().unit.is_none());
+        let text = model_job("a", "b", "c.glb", "n", read("25", Some("1.7")));
+        assert!(text.contains("\"across\":25.0") && text.contains("\"tile\":1.7"));
     }
 
     #[test]

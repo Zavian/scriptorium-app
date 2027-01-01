@@ -84,7 +84,7 @@ export function createFontsWindow({ textLayer, page, onUse }) {
     }
 
     // --- the list ------------------------------------------------------------------
-    const search = el('input', { type: 'search', class: 'box fonts-search', id: 'fonts-search', placeholder: 'Find a font by name', 'aria-label': 'Find a font by name', value: state.query, autocomplete: 'off', spellcheck: false, on: { input: () => {
+    const search = el('input', { type: 'search', class: 'box fonts-search', id: 'fonts-search', placeholder: 'Find a font by name', 'aria-label': 'Find a font by name', value: state.query, spellcheck: false, on: { input: () => {
       state.query = search.value;
       paint();
     } } });

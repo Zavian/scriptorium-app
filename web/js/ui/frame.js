@@ -110,6 +110,7 @@ const DRAG_PX = 6;
  * names, places and letters are in bindings.js.
  * @param {Array<{id: string, icon: string, title?: string, key?: string}>} options.tools `key` is
  *   one that cannot be changed, such as Ctrl+G.
+ *   `sub` is a tool that belongs to this one and comes up over it while this one is on.
  * @param {(id: string) => boolean} options.isOn
  * @param {() => [string, string]} options.hint What the line over the bar says; the first part is the tool's name.
  */
@@ -143,7 +144,20 @@ export function createToolBar({ watch, tools, isOn, pick, hint, isOff = () => fa
     say.replaceChildren(el('strong', { text: name ? `${name}. ` : '' }), text);
   });
   const change = roundButton({ line: 'cog', id: 'tool-bindings', label: 'Toolbar and keys', title: 'Change the keys. Drag a tool to move it', onClick: () => openBindings((id) => tools.find((tool) => tool.id === id).icon) });
-  const foot = el('div', { class: 'foot' }, status, say, el('div', { class: 'tool-row' }, bar, change));
+  const subs = tools.filter(({ sub }) => sub).map(({ id, sub }) => {
+    const node = el('button', { type: 'button', class: 'tool', id: `tool-${sub.id}`, 'aria-label': nameOf(sub.id), on: { click: sub.pick } }, drawn(sub.icon));
+    const holder = el('div', { class: 'floating tool-sub' }, node);
+    watch(() => {
+      holder.hidden = !isOn(id);
+      holder.style.left = `${nodes.get(id).offsetLeft}px`;
+      node.title = withKey(sub.title, sub.id);
+      node.classList.toggle('is-on', sub.isOn());
+      node.setAttribute('aria-pressed', String(sub.isOn()));
+    });
+    return holder;
+  });
+  const foot = el('div', { class: 'foot' }, status, say, el('div', { class: 'tool-row' }, bar, subs, change));
+  watch(() => foot.classList.toggle('has-sub', subs.some((node) => !node.hidden)));
   document.body.append(foot);
   return { element: foot };
 }

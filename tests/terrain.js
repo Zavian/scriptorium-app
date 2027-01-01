@@ -39,6 +39,18 @@ const near = (a, b, by = 0.05) => Math.abs(a - b) <= by;
 
 section('1. a height map as few triangles');
 {
+  // A dungeon at a slant: walls that cross the grid in small steps, all the way.
+  const [cols, rows, turn] = [600, 480, 0.23];
+  const heights = Float32Array.from({ length: cols * rows }, (_, i) => {
+    const [x, y] = [(i % cols) - cols / 2, Math.floor(i / cols) - rows / 2];
+    const beside = (v) => Math.abs(v - Math.round(v / 70) * 70);
+    const off = Math.min(beside(x * Math.cos(turn) + y * Math.sin(turn)), beside(y * Math.cos(turn) - x * Math.sin(turn)));
+    return 4 * Math.min(1, Math.max(0, (5 - off) / 2));
+  });
+  const { points, error } = simplify({ heights, cols, rows }, { limit: 20000, tolerance: 0.015 });
+  check('walls at a slant do not use up the points', error <= 0.015 && points.length / 2 < 10000, { points: points.length / 2, error });
+}
+{
   const [cols, rows] = [200, 150];
   const heights = Float32Array.from({ length: cols * rows }, (_, i) => {
     const d = Math.hypot((i % cols) / cols - 0.5, Math.floor(i / cols) / rows - 0.5);
@@ -60,7 +72,10 @@ section('1. a height map as few triangles');
         const v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / whole;
         if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
         seen[y * cols + x] = 1;
-        worst = Math.max(worst, Math.abs(z(a) * (1 - u - v) + z(b) * u + z(c) * v - z([x, y])));
+        // An edge may lie one point beside its place.
+        const near = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => z([Math.min(cols - 1, Math.max(0, x + dx)), Math.min(rows - 1, Math.max(0, y + dy))])));
+        const here = z(a) * (1 - u - v) + z(b) * u + z(c) * v;
+        worst = Math.max(worst, Math.min(...near) - here, here - Math.max(...near));
       }
     }
   }
@@ -170,10 +185,13 @@ try {
   await drag([[300, 700], [420, 700], [300, 700], [420, 700]]);
   const soft = await heightAt(360, 750);
   check('a soft edge slopes, and going over it again adds nothing', soft > 0.5 && soft < 1.5 && near(await heightAt(360, 700), 2), String(soft));
-  await change({ tool: 'square', fade: 0, height: 3, size: 100 });
+  await press('b');
+  await run(`document.querySelector('#terrain-tip [data-value=square]').click();`);
+  writeFileSync(path.join(CACHE_DIR, 'brush.png'), await browser.screenshot());
+  await change({ fade: 0, height: 3, size: 100 });
   await click([800, 700]);
   check('the square brush reaches its corners', near(await heightAt(844, 744), 3, 0.2) && near(await heightAt(860, 700), 0));
-  await change({ tool: 'round', height: 5 });
+  await change({ tool: 'brush', tip: 'round', height: 5 });
   await click([800, 700], { modifiers: SHIFT });
   check('Shift paints 0', near(await heightAt(800, 700), 0));
   await drag([[700, 450], [760, 450]], { hold: true });
@@ -219,9 +237,6 @@ try {
   await drag([[620, 495], [680, 495], [620, 495], [680, 495]]);
   const softer = await run(`return ${wall};`);
   check('Smooth softens a cliff', softer < sharp / 2, { sharp, softer });
-  await change({ tool: 'pick' });
-  await click([400, 300]);
-  check('Pick takes the height that is there', (await run('return T.state.height;')) === 4);
   await press('b');
   const size = await run('return T.state.size;');
   await press(']');
@@ -232,7 +247,7 @@ try {
   const sum = () => run('return [...T.field.heights].reduce((a, b) => a + b, 0);');
   const start = await sum();
   // Painting right across the outline made before, to see that it lives through all of this.
-  await change({ tool: 'round', height: 9, size: 60, fade: 0 });
+  await change({ tool: 'brush', height: 9, size: 60, fade: 0 });
   await click([640, 560]);
   await press('v');
   check('V picks Edit outlines, which asks for a click before it shows any sliders', await run(`return T.state.tool === 'edit' && document.getElementById('terrain-area').checkVisibility() && !document.getElementById('terrain-height').checkVisibility() && !document.getElementById('area-delete').checkVisibility();`));
@@ -287,7 +302,7 @@ try {
   const shotAreas = await (async () => { await click([680, 580]); return send('Page.captureScreenshot', { format: 'png' }); })();
   mkdirSync(path.join(CACHE_DIR, 'shots'), { recursive: true });
   writeFileSync(path.join(CACHE_DIR, 'shots', 'terrain-areas.png'), Buffer.from((shotAreas.result ?? shotAreas).data, 'base64'));
-  await change({ tool: 'round' });
+  await change({ tool: 'brush' });
   for (let i = 0; i < 3; i += 1) await press('z', CTRL);
   check('and after all that undo is back where it began', near((await sum()) / start, 1, 1e-6), { start, now: await sum() });
 
@@ -320,7 +335,7 @@ try {
   await press('z', CTRL);
   // A painted ledge at 5 a little nearer than the outline's at 2, then the magnet set to each.
   await run(`T.field.begin(); T.field.brush({ x: 320, y: 320 }, { x: 321, y: 320 }, { height: 5, size: 160, fade: 0, square: true }); T.field.end(); T.view.updateHeights(null); T.change({ height: T.state.height });`);
-  await change({ tool: 'round' });
+  await change({ tool: 'brush' });
   await change({ tool: 'edit' });
   await click([450, 150]);
   await pull([400, 200], [400 + reachOf * 0.6, 340], {});
@@ -352,7 +367,7 @@ try {
   check('a new outline starts on the ledge too', near((await corners())[0][0], 300, 0.6), await corners());
   for (let i = 0; i < 5; i += 1) await press('z', CTRL);
   check('and undo goes all the way back', near((await sum()) / asItWas, 1, 1e-6), { asItWas, now: await sum() });
-  await change({ tool: 'round' });
+  await change({ tool: 'brush' });
 
   section('5e. the next level of a cliff');
   const wasThere = await sum();
@@ -374,7 +389,7 @@ try {
   check('and one more the copy', near(await heightAt(450, 350), 1.5) && (await run('return T.actions.areas();')) === 2);
   for (let i = 0; i < 3; i += 1) await press('z', CTRL);
   check('with everything from before still there', near((await sum()) / wasThere, 1, 1e-6), { wasThere, now: await sum() });
-  await change({ tool: 'round' });
+  await change({ tool: 'brush' });
 
   section('5f. what cliffs are made of');
   const wasBefore = await sum();
@@ -410,12 +425,12 @@ try {
   check('a saved copy keeps the sides, and one from before opens as rock', same.saved && same.old, same);
   for (let i = 0; i < 4; i += 1) await press('z', CTRL);
   check('with everything from before still there after undo', near((await sum()) / wasBefore, 1, 1e-6), { wasBefore, now: await sum() });
-  await change({ tool: 'round', sides: 'rock' });
+  await change({ tool: 'brush', sides: 'rock' });
 
   section('5g. the sides of painted ground');
   const sumBefore = await sum();
   await run('T.field.clear(); T.view.updateHeights(null);');
-  await change({ tool: 'round', height: 4, size: 200, fade: 0, sides: 'rock' });
+  await change({ tool: 'brush', height: 4, size: 200, fade: 0, sides: 'rock' });
   await click([400, 400]);
   await click([800, 400]);
   check('a tower painted with the brush is rock', (await madeOf(400, 400)) === 0 && near(await heightAt(400, 400), 4));
@@ -434,7 +449,7 @@ try {
   check('it is kept in a saved copy and in the model, and older terrains still open as rock', kept5.file && kept5.old && kept5.heights && kept5.model, kept5);
   await press('z', CTRL);
   check('one Ctrl+Z makes it rock again', (await madeOf(310, 400)) === 0 && (await sum()) === painted4);
-  await change({ tool: 'round', height: 6, size: 100 });
+  await change({ tool: 'brush', height: 6, size: 100 });
   await click([600, 650]);
   check('the brush paints with the sides that are set', (await madeOf(600, 650)) === 1 && near(await heightAt(600, 650), 6));
   for (let i = 0; i < 4; i += 1) await press('z', CTRL);
@@ -460,7 +475,7 @@ try {
 
   const sumThen = await sum();
   await run('T.field.clear(); T.view.updateHeights(null);');
-  await change({ tool: 'round', height: 4, size: 200, fade: 0, sides: 'blocks', tint: null });
+  await change({ tool: 'brush', height: 4, size: 200, fade: 0, sides: 'blocks', tint: null });
   check('Colour starts as Automatic, with no picker', await run(`return document.getElementById('terrain-tint').value === 'auto' && !document.getElementById('terrain-tint-own').checkVisibility();`));
   await run(`const e = document.getElementById('terrain-tint'); e.value = 'own'; e.dispatchEvent(new Event('change', { bubbles: true }));`);
   await button('terrain-tint-own');
@@ -547,14 +562,14 @@ try {
     check('an older or a broken file reads as flat', bad.every((f) => f.form === 'flat' && f.crown === null && f.turn === null) && bad[1].rise === 10 && bad[1].tread === 10, bad);
     for (let i = 0; i < 40 && !near((await sum()) / flat5i, 1, 1e-6); i += 1) await press('z', CTRL);
     check('and undo takes every bit of it back', near((await sum()) / flat5i, 1, 1e-6));
-    await change({ tool: 'round', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
+    await change({ tool: 'brush', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
   }
 
   section('5i2. no tool of its own for ramps');
   {
     await press('v');
     await press('o');
-    check('there is no ramp tool, and Outline and fill does not ask for a shape', await run(`T.change({ tool: 'outline' }); return !document.getElementById('tool-ramp') && !document.getElementById('terrain-form').checkVisibility() && document.querySelectorAll('.tool-bar button').length === 10;`));
+    check('there is no ramp tool, and Outline and fill does not ask for a shape', await run(`T.change({ tool: 'outline' }); return !document.getElementById('tool-ramp') && !document.getElementById('terrain-form').checkVisibility() && document.querySelectorAll('.tool-bar button').length === 9;`));
     const back = await run(`T.field.clear(); const { id } = T.field.addArea({ rings: [[{ x: 500, y: 100 }, { x: 800, y: 100 }, { x: 800, y: 300 }, { x: 500, y: 300 }]], height: 3, slope: 0 }); T.change({ tool: 'edit' }); return id;`);
     await click([650, 200]);
     await run(`T.change({ form: 'ramp' });`);
@@ -562,7 +577,7 @@ try {
     await run(`T.change({ form: 'flat' });`);
     check('on open ground a ramp goes up to where the outline was, and flat again it is that high', up[0] === back && near(up[1], 0) && near(up[2], 3) && near(await heightAt(650, 200), 3), up);
     for (let i = 0; i < 4; i += 1) await press('z', CTRL);
-    await change({ tool: 'round' });
+    await change({ tool: 'brush' });
   }
 
   section('5j. variables');
@@ -615,7 +630,7 @@ try {
     check('deleting one leaves the heights as they are', near(await heightAt(410, 200), 5) && (await run('return T.actions.variables().length;')) === 1 && (await chosen()).shown === 'inward', await chosen());
     for (let i = 0; i < 40 && !(near((await sum()) / flat5j, 1, 1e-6) && (await run('return T.actions.variables().length;')) === 0); i += 1) await press('z', CTRL);
     check('and undo takes all of it back', near((await sum()) / flat5j, 1, 1e-6) && (await run('return T.actions.variables().length;')) === 0);
-    await change({ tool: 'round', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
+    await change({ tool: 'brush', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
   }
 
   section('5k. the eraser');
@@ -623,7 +638,7 @@ try {
     const flat5k = await sum();
     const box = (x, y, w, h) => `[[{ x: ${x}, y: ${y} }, { x: ${x + w}, y: ${y} }, { x: ${x + w}, y: ${y + h} }, { x: ${x}, y: ${y + h} }]]`;
     const kindAt = (x, y) => run(`return T.field.kinds[Math.round(${y} / T.field.cell) * T.field.cols + Math.round(${x} / T.field.cell)];`);
-    await run(`T.field.clear(); T.field.addArea({ rings: ${box(100, 100, 300, 300)}, height: 4, slope: 0, sides: 'blocks' }); T.field.addArea({ rings: ${box(320, 320, 60, 60)}, height: 4, slope: 0, form: 'hip', rise: 2 }); T.view.updateHeights(null); T.view.fit(); T.change({ tool: 'round', height: 1, size: 120, fade: 0, sides: 'rock', magnet: 'off' });`);
+    await run(`T.field.clear(); T.field.addArea({ rings: ${box(100, 100, 300, 300)}, height: 4, slope: 0, sides: 'blocks' }); T.field.addArea({ rings: ${box(320, 320, 60, 60)}, height: 4, slope: 0, form: 'hip', rise: 2 }); T.view.updateHeights(null); T.view.fit(); T.change({ tool: 'brush', height: 1, size: 120, fade: 0, sides: 'rock', magnet: 'off' });`);
     const stone = await kindAt(200, 200);
     await drag([[200, 200], [500, 200]]);
     check('painting over an outline takes its place', near(await heightAt(200, 200), 1) && near(await heightAt(500, 200), 1) && (await kindAt(200, 200)) !== stone);
@@ -670,7 +685,7 @@ try {
     await run(`T.field.clear(); for (const x of [100, 400]) T.field.addArea({ rings: [[{ x, y: 100 }, { x: x + 200, y: 100 }, { x: x + 200, y: 300 }, { x, y: 300 }]], height: 1, slope: 0 }); const a = T.actions.addVariable(); T.actions.setVariable(a, { name: 'Tower', value: 4 }); const b = T.actions.addVariable(); T.actions.setVariable(b, { name: 'Roof', value: 4.3 }); const c = T.actions.addVariable(); T.actions.setVariable(c, { name: 'Flag', value: 5 }); T.view.updateHeights(null); T.view.fit(); T.change({ magnet: 'off', tool: 'edit', links: { height: null } });`);
     await click([200, 200]);
     await run(`T.actions.link('height', T.actions.variables()[2].id);`);
-    await press('0');
+    await press('9');
     const pick = (row, name) => run(`const s = document.querySelectorAll('.variable-row select')[${row}]; s.value = [...s.options].find((o) => o.text === '${name}').value; s.dispatchEvent(new Event('change', { bubbles: true }));`);
     await pick(1, 'Tower');
     await pick(2, 'Roof');
@@ -688,7 +703,7 @@ try {
     writeFileSync(path.join(CACHE_DIR, 'variables-small.png'), await browser.screenshot());
     check('the window is large in the middle, and shrinks to beside the map', large.w > small.w * 1.8 && large.off < 2 && !small.veil && small.rows === 3 && small.on === 'true', { large, small });
     await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
-    await press('0');
+    await press('9');
     const again = await run(`return !document.querySelector('.modal-veil') && Boolean(document.getElementById('variable-window'));`);
     await tap('#variable-window-size');
     await press('Escape');
@@ -734,7 +749,7 @@ try {
       return { kept: file.itemsFor(T.source).map((i) => i.links.height.offset).join(), old: JSON.stringify(readLinks({ height: 'a', rise: { id: 'b', offset: 'x' }, inset: { id: 3 }, nope: 'a' })) };`);
     check('offsets are saved, and links from before them still open', files.kept === '0.3,-0.1' && files.old === '{"height":{"id":"a","offset":0},"rise":{"id":"b","offset":0}}', files);
     for (let i = 0; i < 40 && !(near((await sum()) / flat5l, 1, 1e-6) && (await run('return T.actions.variables().length;')) === 0); i += 1) await press('z', CTRL);
-    await change({ tool: 'round', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
+    await change({ tool: 'brush', sides: 'rock', tint: null, size: 200, fade: 0, magnet: 'any' });
   }
 
   section('5m. sums in a number box');
@@ -749,7 +764,7 @@ try {
     const shown = (id) => run(`return document.getElementById('${id}').value;`);
     const sums = await run(`const { sum } = await import('/js/ui/number-box.js'); return ['3.7-3.4', '1,5+1', '2+3*4', '(2+3)*4', '10/4', '-0.1', '6/-2', ' 3 ', '.5*2', '3.7-', '1/0', '2 3', '(2', '2)', 'alert(1)', '1..2', ''].map(sum);`);
     check('a sum is worked out, and anything unfinished or odd is not one', JSON.stringify(sums) === JSON.stringify([0.3, 2.5, 14, 20, 2.5, -0.1, -3, 3, 1, null, null, null, null, null, null, null, null]), sums);
-    await change({ tool: 'round', height: 2 });
+    await change({ tool: 'brush', height: 2 });
     await type('terrain-height-number', '3.7-3.4');
     check('3.7-3.4 in the height box is 0.3', near(await run('return T.state.height;'), 0.3, 1e-9) && (await shown('terrain-height-number')) === '0.3', await shown('terrain-height-number'));
     await type('terrain-height-number', '4*50');
@@ -769,7 +784,7 @@ try {
     check('a variable follows a plain number at once, and a sum when it is done', live === 5 && waiting === 5 && (await run('return T.actions.variables()[0].value;')) === 4.5, [live, waiting]);
     await run(`document.activeElement.blur(); T.actions.removeVariable(T.actions.variables()[0].id);`);
     await run(`document.querySelector('#variable-window [aria-label=Close]').click();`);
-    await change({ tool: 'round', size: 200, fade: 0 });
+    await change({ tool: 'brush', size: 200, fade: 0 });
   }
 
   section('5n. rectangles, circles and polygons');
@@ -841,7 +856,7 @@ try {
     const kept = await run(`await T.autosave.saveNow(); const { readTerrain } = await import('/js/terrain/storage.js'); const s = (await readTerrain()).settings; return [s.preset, s.corners];`);
     check('the shape is remembered', kept.join() === 'circle,5', kept);
     for (let i = 0; i < 40 && !near((await sum()) / flat5n, 1, 1e-6); i += 1) await press('z', CTRL);
-    await change({ preset: 'free', tool: 'round', form: 'flat', size: 200, fade: 0, height: 3 });
+    await change({ preset: 'free', tool: 'brush', form: 'flat', size: 200, fade: 0, height: 3 });
   }
 
   section('5o. outlines on top of each other, and several at once');
@@ -921,7 +936,7 @@ try {
     await press('z', CTRL);
     check('and one undo takes it back', near(await heightAt(250, 250), 1));
 
-    await press('0');
+    await press('9');
     const shown = await run(`return [document.getElementById('variable-window')?.checkVisibility(), document.getElementById('tool-variables').getAttribute('aria-pressed'), T.state.tool];`);
     await press('Escape');
     await tap('#tool-variables');
@@ -935,7 +950,7 @@ try {
     check('no word is wider than its tile', words.length === 0, words);
     await run(`T.change({ tool: 'edit' });`);
     for (let i = 0; i < 40 && !near((await sum()) / flat5o, 1, 1e-6); i += 1) await press('z', CTRL);
-    await change({ tool: 'round', size: 200, fade: 0, magnet: 'any', height: 3 });
+    await change({ tool: 'brush', size: 200, fade: 0, magnet: 'any', height: 3 });
   }
 
   section('5c. sizing the brush, as in Photoshop');
@@ -1046,7 +1061,7 @@ try {
     reply = { status: 200, body: { ok: true, heard: true, replaced: false, wide: 14.2, deep: 10.6 } }; choose('send-here'); states.push(await until('done')); const said = document.getElementById('status-line').textContent;
     key = true; await until('idle'); choose('send-zaes'); states.push(await until('done')); const shared = document.getElementById('status-line').textContent;
     window.fetch = real; return { offered, closed, states, why, said, shared, asked };`);
-  check('Send to TTS asks which way: a local copy or zaes.dev', sends.offered === 'send-here,send-zaes' && sends.closed, sends);
+  check('Send to TTS asks which way: a local copy or zaes.dev', sends.offered === 'send-here,send-zaes,send-tiles' && sends.closed, sends);
   check('zaes.dev gets the model at a place of its own, and it says players see it', /to=zaes&folder=terrain-smoke&target=terrain-smoke-terrain$/.test(sends.asked[2]) && !/zaes/.test(sends.asked[1]) && /your players see it too/.test(sends.shared), sends);
   check('Send to TTS saves the model, sends it, and says how that went', sends.states.join() === 'busy,failed,done,done' && /not open/.test(sends.why) && /14 by 11/.test(sends.said) && /name=terrain-smoke-terrain\.glb$/.test(sends.asked[1]), sends);
   const saved = await run('return T.actions.saveModel();');
@@ -1120,7 +1135,7 @@ try {
   check('the camera glides, and ends exactly where a jump would', glide.half > 43 && glide.half < 89.9 && ['x', 'y', 'distance', 'tilt'].every((key) => Math.abs(glide.there[key] - glide.plain[key]) < 1e-6), glide);
   check('any other move stops the glide', glide.held > 42.1 && glide.held < 90 && glide.held === glide.still, glide);
   // Two places beside the map, whichever no panel is over.
-  await run(`T.change({ tool: 'round' }); T.view.fit(); T.renderNow();`);
+  await run(`T.change({ tool: 'brush' }); T.view.fit(); T.renderNow();`);
   const beside = await run(`const c = document.getElementById('canvas'); const b = c.getBoundingClientRect(); const { width, height } = T.source; return [[-30, height / 2], [width + 30, height / 2], [-30, 60], [width + 30, 60], [width / 2, -30], [width / 2, height + 30]].map(([x, y]) => { const p = T.view.project(x, y); return [p.x + b.left, p.y + b.top]; }).find(([x, y]) => document.elementFromPoint(x, y) === c) ?? null;`);
   const on = await screenAt([600, 400]);
   const cursorAt = async (at, options = { button: 'none', buttons: 0 }) => { await mouse('mouseMoved', at, options); return run(`return document.getElementById('canvas').style.cursor;`); };

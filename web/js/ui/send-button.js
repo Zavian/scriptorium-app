@@ -23,15 +23,16 @@ const REST_MS = 5000;
 /**
  * @param {(to: 'here' | 'zaes') => Promise<Object>} options.send Saves and sends; what `putOnTable` returns.
  * @param {(text: string, isProblem: boolean) => void} options.say
+ * @param {() => Array} [options.more] What else is in its menu.
  */
-export function createSendButton({ id, send, say, ...props }) {
+export function createSendButton({ id, send, say, more = () => [], ...props }) {
   let timer = null;
   const node = statusButton({ id, line: 'plane', text: IDLE.text, title: IDLE.title, class: 'is-main', 'aria-haspopup': 'menu', ...props, on: { click: ask } });
   node.append(lineIcon('down'));
   function ask() {
     if (node.dataset.status === 'busy') return;
     const { left, right, bottom } = node.getBoundingClientRect();
-    openMenu(left, bottom + 8, sendItems(press), right);
+    openMenu(left, bottom + 8, [...sendItems(press), ...more()], right);
   }
   async function press(to) {
     if (node.dataset.status === 'busy') return;
@@ -50,9 +51,10 @@ export function createSendButton({ id, send, say, ...props }) {
 }
 
 /** A file on this PC is seen by nobody else at the table, so that is said and not left to find out. */
-function sent({ heard, replaced, wide, deep, pages, shared }) {
+function sent({ heard, replaced, wide, deep, pages, shared, tile }) {
   const it = pages > 1 ? 'them' : 'it';
   const what = !heard ? 'Sent to TTS' : replaced ? `Replaced ${it} on the table, where ${pages > 1 ? 'they lay' : 'it stood'}` : pages ? `${pages === 1 ? 'The page is' : `${pages} pages are`} on the table in TTS` : `On the table in TTS, ${Math.round(wide)} by ${Math.round(deep)}`;
-  if (shared) return `${what}. It comes from zaes.dev, so your players see ${it} too.`;
-  return `${what}. Only you see ${it}. Upload to zaes.dev for your players to see ${it} too.`;
+  const size = tile ? `, and one tile is ${Number(tile.toFixed(2))}` : '';
+  if (shared) return `${what}${size}. It comes from zaes.dev, so your players see ${it} too.`;
+  return `${what}${size}. Only you see ${it}. Upload to zaes.dev for your players to see ${it} too.`;
 }

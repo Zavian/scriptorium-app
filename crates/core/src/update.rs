@@ -12,6 +12,8 @@ const DOWNLOADS: &str = "https://github.com/Zavian/scriptorium-app/releases/down
 const FILE: &str = "scriptorium.exe";
 const CHANGES: &str = include_str!("../../../CHANGELOG.md");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Which build of it, from build.rs.
+pub const BUILD: &str = env!("SCRIPTORIUM_BUILD");
 const MAX_BYTES: u64 = 300 * 1024 * 1024;
 /// Every page asks, and GitHub answers only so often.
 const KEEP: Duration = Duration::from_secs(3600);
@@ -78,7 +80,7 @@ impl Updates {
             }
         }
         let found = source().map(|(list, _)| ask(&list));
-        let mut answer = json!({ "version": VERSION, "changes": CHANGES, "looks": found.is_some(), "news": [] });
+        let mut answer = json!({ "version": VERSION, "build": BUILD, "changes": CHANGES, "looks": found.is_some(), "news": [] });
         let keep = match found {
             Some(Err(why)) => {
                 answer["error"] = why.into();

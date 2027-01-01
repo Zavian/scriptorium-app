@@ -3,6 +3,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+/// Not in this repository, so nor in any build made from it (build.rs).
+#[cfg(chat)]
+#[path = "../chat/chat.rs"]
+mod chat;
 mod claude;
 mod look;
 mod place;
@@ -30,6 +34,20 @@ fn home() -> Option<PathBuf> {
     std::env::var_os("SCRIPTORIUM_HOME").map(PathBuf::from)
 }
 
+/// SCRIPTORIUM_HIDDEN=1 keeps the window off the screen and out of the taskbar, for the tests.
+/// It is still drawn: one that is not visible stops, and then there is nothing to test.
+fn is_hidden() -> bool {
+    std::env::var("SCRIPTORIUM_HIDDEN").as_deref() == Ok("1")
+}
+
+/// Right under the lowest screen. Windows picks a place of its own for a window that would open
+/// further away than that.
+fn off_screen(app: &AppHandle) -> Option<(f64, f64)> {
+    let lowest = app.available_monitors().ok()?.into_iter().max_by_key(|screen| screen.position().y + screen.size().height as i32)?;
+    let place = lowest.position().to_logical::<f64>(lowest.scale_factor());
+    Some((place.x, place.y + lowest.size().to_logical::<f64>(lowest.scale_factor()).height))
+}
+
 /// The page draws the top of the window itself (web/js/ui/window-bar.js), and this is what its
 /// buttons do. The answer is whether the window is as large as the screen now.
 fn window(app: &AppHandle, what: &str, post: bool) -> Response<Vec<u8>> {
@@ -37,6 +55,8 @@ fn window(app: &AppHandle, what: &str, post: bool) -> Response<Vec<u8>> {
         let done = match what {
             "minimize" => window.minimize(),
             "larger" if window.is_maximized().unwrap_or(false) => window.unmaximize(),
+            // That would bring it back on the screen.
+            "larger" if is_hidden() => Ok(()),
             "larger" => window.maximize(),
             "close" => window.close(),
             "state" => Ok(()),
@@ -115,7 +135,9 @@ impl Work {
                 if let Some((position, size, maximized)) = look {
                     let _ = if maximized { window.maximize() } else { window.set_size(size).and_then(|()| window.set_position(position)) };
                 }
-                let _ = window.set_focus();
+                if !is_hidden() {
+                    let _ = window.set_focus();
+                }
             }
             Err(error) => {
                 eprintln!("The window did not open again: {error}");
@@ -163,7 +185,7 @@ impl Work {
 /// `folder` is where the work is.
 fn open_window(app: &AppHandle, folder: &Path) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
     let start: Uri = format!("{SCHEME}://localhost/").parse()?;
-    Ok(WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(start.to_string().parse()?))
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(start.to_string().parse()?))
         .title("Scriptorium")
         .inner_size(1500.0, 950.0)
         .min_inner_size(1000.0, 650.0)
@@ -174,14 +196,24 @@ fn open_window(app: &AppHandle, folder: &Path) -> Result<WebviewWindow, Box<dyn 
         .data_directory(folder.join("webview"))
         // No reloading, printing, searching or zooming the page, and Paste in our own menu.
         .browser_accelerator_keys(false)
+        // Nor its own list of what was typed in a box before.
+        .general_autofill_enabled(false)
         .enable_clipboard_access()
         // Lets the pages have files dropped on them.
         .disable_drag_drop_handler()
         .on_navigation(|url| url.scheme() == "blob" || is_ours(url.host_str()))
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
-        })
-        .build()?)
+        });
+    #[cfg(chat)]
+    let window = window.initialization_script(chat::START);
+    let window = if is_hidden() {
+        let (x, y) = off_screen(app).ok_or("there is no screen to stay off")?;
+        window.position(x, y).shadow(false).focused(false).skip_taskbar(true)
+    } else {
+        window
+    };
+    Ok(window.build()?)
 }
 
 /// Where this program is, also after an update has put another in its place.
@@ -218,8 +250,14 @@ fn main() {
                             return responder.respond(answer(500, &json!({ "error": error.to_string() })));
                         }
                         door.looking.store(on, Ordering::SeqCst);
+                        #[cfg(chat)]
+                        chat::tell(&handle);
                     }
                     return responder.respond(answer(200, &json!({ "on": door.looking.load(Ordering::SeqCst) })));
+                }
+                #[cfg(chat)]
+                if let Some(reply) = door.chat.handle(path, post, request.body(), door.looking.load(Ordering::SeqCst)) {
+                    return responder.respond(reply);
                 }
                 if let Some(what) = path.strip_prefix("/api/place") {
                     return responder.respond(work.handle(&handle, what, post, request.body()));
@@ -244,8 +282,7 @@ fn main() {
             let exports = home.clone().map_or_else(|| tauri.path().document_dir().map(|folder| folder.join("Scriptorium")), Ok)?.join("exports");
             let work = Arc::new(Work::open(data.clone(), exports));
             tauri.manage(work.clone());
-            let door = Arc::new(claude::Door::default());
-            door.looking.store(look::is_on(&data), Ordering::SeqCst);
+            let door = Arc::new(claude::Door::new(&data));
             tauri.manage(door.clone());
             std::thread::spawn(|| update::clean(&program()));
             open_window(tauri.handle(), &work.folder())?;

@@ -5,12 +5,22 @@
 
 import { idbDelete, idbGet, idbSet, STORE_DOCUMENTS } from '../storage/idb.js';
 
+/** The name on this page. */
+let shown = null;
+/** Takes the picture of this page; `keepLook` sets it. */
+let takeLook = () => {};
+const OPENED_MS = 1500;
+
 const key = (tool) => `scriptorium.open.${tool}`;
 const INBOX = 'inbox';
 
 export const openName = (tool) => localStorage.getItem(key(tool));
 export function noteOpen(tool, name) {
   if (name) localStorage.setItem(key(tool), name);
+  if (!name || name === shown) return;
+  shown = name;
+  // By then it is on the screen. The picture of what was open before must not stay with this name.
+  setTimeout(() => takeLook(), OPENED_MS);
 }
 
 const LOOK = { width: 560, height: 460 };
@@ -34,13 +44,18 @@ export function noteLook(tool, canvas, { closer = 1, top = false } = {}) {
   }
 }
 
-/** Takes that picture when the page is left, for whatever `draw` gives; null for nothing. */
+/**
+ * Keeps that picture up to date with whatever `draw` gives; null for nothing. It is taken
+ * when something opens, after every save and when the page is left. Only the last is not
+ * enough: closing the window does not wait for it.
+ */
 export function keepLook(tool, draw, how) {
-  addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') return;
+  takeLook = () => {
     const canvas = draw();
     if (canvas) noteLook(tool, canvas, how);
-  });
+  };
+  addEventListener('scriptorium-saved', () => takeLook());
+  addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && takeLook());
 }
 
 export const PAGES = Object.freeze({ terrain: '/terrain.html', diorama: '/diorama.html', handouts: '/editor.html' });

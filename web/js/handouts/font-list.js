@@ -28,7 +28,7 @@ const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize
  * @param {(node: ?Node) => boolean} options.isPart Whether pressing something keeps the list open.
  */
 export function createFontList({ canApply, currentFace, words, onPreview, onChoose, onCancel, onLeave, onTrying, browseAll, isPart = () => false }) {
-  const search = el('input', { type: 'search', class: 'box', id: 'font-search', placeholder: 'Find a font', 'aria-label': 'Find a font', autocomplete: 'off', spellcheck: false });
+  const search = el('input', { type: 'search', class: 'box', id: 'font-search', placeholder: 'Find a font', 'aria-label': 'Find a font', spellcheck: false });
   const listBox = el('div', { class: 'font-list', tabindex: -1 });
   const status = note('', { class: 'note font-status' });
   const element = el('div', { class: 'font-pick', id: 'panel-fonts', dataset: { ownsKeys: '' } }, el('div', { class: 'font-find' }, search, browseAll), listBox, status);

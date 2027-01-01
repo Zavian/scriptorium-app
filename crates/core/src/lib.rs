@@ -144,7 +144,7 @@ impl App {
             "/api/tts/send" if post => {
                 let name = param("name").unwrap_or_default();
                 let up = |bytes: &[u8]| upload::model(&self.key_file, bytes, &name, &place());
-                tts::send(&self.root.current(), &param("project").unwrap_or_default(), &name, (param("to").as_deref() == Some("zaes")).then_some(&up))
+                tts::send(&self.root.current(), &param("project").unwrap_or_default(), &name, (param("to").as_deref() == Some("zaes")).then_some(&up), tts::Tiles::read(param("tiles"), param("tile")))
             }
             "/api/diorama/export-root" if post => {
                 let body = body();

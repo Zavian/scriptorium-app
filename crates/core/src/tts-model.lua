@@ -1,5 +1,6 @@
 -- Puts a model from Scriptorium on the table. A model that came from the same map before is
--- replaced where it stands, at the size and turn it has now.
+-- replaced where it stands, at the size and turn it has now. When it is known how many tiles wide
+-- the map is, it gets the size at which one of them is a square of the table's grid instead.
 local UNIT = 39.37008 -- what TTS itself gives a .glb
 local before = madeBefore(job.memo)
 
@@ -28,6 +29,13 @@ Wait.frames(function()
   Wait.condition(function()
     local size = object.getBoundsNormalized().size
     if size.x < 0.01 then return say({ error = 'TTS could not open the model' }) end
-    say({ ok = true, replaced = replaced, wide = size.x, deep = size.z })
+    local tile, by = nil, 1
+    if job.across then
+      tile = job.tile or Grid.sizeX
+      by = job.across * tile / size.x
+      local now = object.getScale()
+      object.setScale({ now.x * by, now.y * by, now.z * by })
+    end
+    say({ ok = true, replaced = replaced, wide = size.x * by, deep = size.z * by, tile = tile })
   end, function() return object.isDestroyed() or not object.loading_custom end, 20, function() say({ error = 'TTS took too long to open the model' }) end)
 end, 2)

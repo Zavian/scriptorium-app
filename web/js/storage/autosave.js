@@ -81,6 +81,7 @@ export function createAutosave({ store, save, onStatus = () => {} }) {
     } finally {
       running = false;
       onStatus({ state: ok ? 'saved' : 'failed', at: ok ? new Date() : null });
+      if (ok) dispatchEvent(new Event('scriptorium-saved')); // ui/recent.js takes its picture
       if (queued) {
         queued = false;
         schedule();

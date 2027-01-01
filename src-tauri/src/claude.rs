@@ -9,6 +9,8 @@
 //! (web/js/handouts/claude.js), with the same actions as its buttons. Looking along in all the
 //! tools is look.rs.
 
+#[cfg(chat)]
+use crate::chat::Chat;
 use crate::look;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -45,15 +47,26 @@ fn has_to_move(path: &str, tool: &str) -> Result<bool, &'static str> {
     }
 }
 
-#[derive(Default)]
 pub struct Door {
     waiting: Mutex<HashMap<u64, Sender<Value>>>,
     asked: AtomicU64,
     /// Whether the user lets Claude look along.
     pub looking: AtomicBool,
+    #[cfg(chat)]
+    pub chat: Chat,
 }
 
 impl Door {
+    pub fn new(data: &Path) -> Door {
+        Door {
+            waiting: Mutex::default(),
+            asked: AtomicU64::new(0),
+            looking: AtomicBool::new(look::is_on(data)),
+            #[cfg(chat)]
+            chat: Chat::open(data.join("claude-chat.json")),
+        }
+    }
+
     /// Opens the door and answers until the app closes.
     pub fn open(self: Arc<Self>, app: AppHandle, data: &Path) -> std::io::Result<()> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -98,6 +111,13 @@ impl Door {
                 return Err(look::OFF.into());
             }
             return look::run(window, tool, wanted).map(|done| json!({ "ok": done }));
+        }
+        #[cfg(chat)]
+        if crate::chat::is_ours(tool) {
+            if !self.looking.load(Ordering::SeqCst) {
+                return Err(look::OFF.into());
+            }
+            return self.chat.run(window, tool, wanted).map(|done| json!({ "ok": done }));
         }
         let url = window.url().map_err(|error| error.to_string())?;
         if has_to_move(url.path(), tool)? {

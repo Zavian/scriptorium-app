@@ -171,6 +171,7 @@ const MARQUEE_DASH = [6, 4];
  * @param {boolean} [options.isolate] Show ONLY the selected shape's art, everything
  *   else veiled. See `ISOLATE_VEIL` in render/overlay-style.js. The selected shape's
  *   vertex handles are still drawn and are still grabbable; see the note at the call.
+ * @param {boolean} [options.plain] Without the heights written on it, for a small picture.
  * @param {boolean} [options.sourceHidden] The background layer is switched off, so
  *   the map's pixels are not painted. Its frame still is -- see `drawSourceMap`.
  */
@@ -237,7 +238,7 @@ export function drawView(ctx, options) {
       if (!shape.hidden) drawShape(ctx, camera, shape, options);
     }
   }
-  flushHeightLabels(ctx);
+  if (!options.plain) flushHeightLabels(ctx);
   // The ghost paints UNDER the draft and the snap mark and OVER the committed
   // shapes: it is a preview of something that does not exist yet, so it must not
   // hide a shape that does, and it must not hide the two marks that belong to the
