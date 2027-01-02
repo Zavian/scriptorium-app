@@ -13,9 +13,14 @@ export const ENV = { SCRIPTORIUM_FONT_LIST: `http://127.0.0.1:${PORT}/list`, SCR
 
 const FONTS = [
   { id: 'test-hand', family: 'Test Hand', weights: [400, 700], styles: ['normal'], defSubset: 'latin', category: 'handwriting', license: 'OFL-1.1', type: 'google', file: 'inkfree.ttf', called: ['Ink Free', 'InkFree', 'Test Ink', 'TestInk'] },
-  { id: 'test-serif', family: 'Test Serif', weights: [900], styles: ['normal'], defSubset: 'latin', category: 'serif', license: 'OFL-1.1', type: 'other', file: 'georgia.ttf', called: ['Georgia', 'Georgia', 'Testgia', 'Testgia'] },
+  { id: 'test-serif', family: 'Test Serif', weights: [900], styles: ['normal'], defSubset: 'latin', category: 'serif', license: 'OFL-1.1', type: 'google', file: 'georgia.ttf', called: ['Georgia', 'Georgia', 'Testgia', 'Testgia'] },
   { id: 'test-broken', family: 'Test Broken', weights: [400], styles: ['normal'], defSubset: 'latin', category: 'display', license: 'OFL-1.1', type: 'other' },
-  { id: 'test-icons', family: 'Test Icons', weights: [400], styles: ['normal'], defSubset: 'latin', category: 'icons', license: 'MIT', type: 'icons' },
+  // As the real one marks them: by category.
+  { id: 'test-icons', family: 'Test Icons', weights: [400], styles: ['normal'], defSubset: 'latin', category: 'icons', license: 'MIT', type: 'google' },
+  // Our letters are not in its usual file, and it has no plain weight.
+  { id: 'test-far', family: 'Test Far', weights: [50, 300, 700], styles: ['normal', 'italic'], subsets: ['korean', 'latin'], defSubset: 'korean', variable: true, category: 'sans-serif', license: 'OFL-1.1', type: 'google', file: 'georgia.ttf', called: ['Georgia', 'Georgia', 'Testgia', 'Testgia'] },
+  // One that Windows has already.
+  { id: 'georgia', family: 'Georgia', weights: [400], styles: ['normal'], defSubset: 'latin', category: 'serif', license: 'OFL-1.1', type: 'google', file: 'georgia.ttf', called: ['Georgia', 'Georgia', 'Testgia', 'Testgia'] },
   { id: 'test-gone', family: 'Testgone', weights: [400], styles: ['normal'], defSubset: 'latin', category: 'serif', license: 'OFL-1.1', type: 'other', gone: true },
   // Enough to scroll through, after the others.
   ...Array.from({ length: 80 }, (_, n) => ({ id: `zz-${n}`, family: `Zz ${String(n).padStart(2, '0')}`, weights: [400], styles: ['normal'], defSubset: 'latin', category: 'serif', license: 'OFL-1.1', type: 'google', file: 'georgia.ttf', called: ['Georgia', 'Georgia', 'Testgia', 'Testgia'] })),

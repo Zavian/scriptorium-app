@@ -445,9 +445,23 @@
   min-height: 0;
 }
 
-.fonts-search {
+.fonts-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
   flex: none;
-  width: 100%;
+}
+
+.fonts-find .chip {
+  height: 3.9rem;
+  padding-inline: 1.5rem;
+  border-radius: 1.95rem;
+}
+
+.fonts-search {
+  flex: 1 1 20rem;
+  min-width: 0;
   height: 3.9rem;
   border-color: transparent;
   border-radius: 1.95rem;
@@ -458,12 +472,24 @@
   display: none;
 }
 
+/* The gap between two cards is part of each, half on either side, so the list only has to count
+   lines. It reaches that half further out, and at the right also to where its scrollbar goes. */
+.fonts-middle > .fonts-list {
+  margin: 0 -1.5rem 0 -0.5rem;
+  scrollbar-gutter: stable;
+}
+
+.fonts-slot {
+  padding: 0 0.5rem 1rem;
+}
+
 .fonts-row {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  column-gap: 1rem;
   height: 100%;
-  padding: 0 1rem 0 1.7rem;
+  padding: 1rem 1rem 0 1.7rem;
+  overflow: hidden;
   border-radius: 1.35rem;
   background: var(--tile);
 }
@@ -477,9 +503,12 @@
   box-shadow: inset 0 0 0 2px var(--hi);
 }
 
+/* The room around the words is for the swashes of a script, which go far outside its line. */
 .fonts-sample {
-  flex: 1;
+  align-self: center;
   min-width: 0;
+  margin: -0.3em -0.18em;
+  padding: 0.3em 0.18em;
   font-size: var(--sample);
   line-height: 1.5;
 }
@@ -488,11 +517,44 @@
   opacity: 0.45;
 }
 
+.fonts-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 6rem;
+  border-top: 1px solid var(--tile-up);
+}
+
+.fonts-row:hover .fonts-foot,
+.fonts-row.is-here .fonts-foot {
+  border-color: var(--tile);
+}
+
 .fonts-about {
   display: grid;
   justify-items: start;
+  min-width: 0;
+}
+
+.fonts-facts {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: 100%;
+  min-height: 2.1rem;
+}
+
+.fonts-facts .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fonts-here {
   flex: none;
-  width: 16.5rem;
+  padding-right: 0.7rem;
 }
 
 .fonts-about strong {
@@ -527,7 +589,7 @@
 /* One width for all its words, so nothing next to it moves. */
 .fonts-add {
   flex: none;
-  width: 13.2rem;
+  width: 12rem;
   padding-inline: 1rem;
 }
 
@@ -540,8 +602,18 @@
   overflow-y: auto;
 }
 
-.fonts-row .button.is-main {
+.fonts-foot .button {
+  flex: none;
   min-height: 3.6rem;
+}
+
+/* On a card, which has the colour a button has elsewhere. */
+.fonts-foot .button:not(.is-main, [data-status='busy'], [data-status='done'], [data-status='failed']) {
+  background: var(--bg);
+}
+
+.fonts-foot .button:not(.is-main, [data-status='busy'], [data-status='done'], [data-status='failed']):hover {
+  background: var(--well);
 }
 
 .fonts-keep:not(.is-on) {

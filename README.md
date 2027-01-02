@@ -49,7 +49,7 @@ Windows may warn you the first time, because the app is not signed: choose "More
 
 <img src="docs/images/handouts.jpg" alt="A burnt wanted poster and a folded letter with a cup ring on it">
 
-- **Try fonts on your own words**, with every font on your PC and, if you like, the free ones of [Fontsource](https://fontsource.org).
+- **Try fonts on your own words**, with every font on your PC and, if you like, all of [Google Fonts](https://fonts.google.com) and more free ones, through [Fontsource](https://fontsource.org).
 - **Paper, folds, stains and burns**, and a brush that wears the ink away.
 - **Characters** remember how somebody writes, so their next letter looks like their last one.
 - **The same words in another look**, for a clean copy next to the handwritten one.

@@ -3,6 +3,13 @@
 The app shows this under "What's new", and the part about a version goes with its download on GitHub.
 Every version has a line `## 0.2.0 - 2026-12-30`, and under it lines that start with `- `.
 
+## 0.3.1 - 2027-01-02
+
+- **Fonts on cards:** every font has a card with your own words on it, and under them its kind, how many styles it has and where it is from. They stand next to each other, as many as fit your window.
+- **Google Fonts** has a place of its own, next to the fonts on this PC and more free ones. What you have already says so.
+- **Star a font before you add it,** to see it next to the others. It stays starred once it is on your PC.
+- **Fonts show in their own letters:** some free ones, like 42dot Sans, were shown in another font. Sets of icons are no longer in the list.
+
 ## 0.3.0 - 2027-01-01
 
 - **Walls and rooms** in Terrain, with a tool of their own: turn any outline into walls with one click, and click from wall to wall to divide it into rooms. It stays one outline, so its size changes in one place.

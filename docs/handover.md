@@ -24,6 +24,7 @@ Written on 29 December 2026, to carry on from on another PC. The code says what 
 - **Minis on slopes:** a map in the game has to have a non-convex collider, and pieces tip over on even a small slope. A script on the map (`crates/core/src/tts-minis.lua`) keeps them upright.
 - **Sending again replaces what is there**, in the same place, so trying things out does not fill the table.
 - **Clicks go through a paper that covers the page.** It is picked in Layers, or under "Over the whole page" on the page's card.
+- **Google Fonts come through Fontsource** (`crates/core/src/fonts/more.rs`), which has all of them in one list with no key. A free font is kept with the star under its name. One in eight has another name in its file, so adding one moves its star to what it is called on the PC (`freeIdOf` in `fonts-window.js`). Adding saves the files nearest to regular and bold, not every style its card counts.
 - **The key for upload.zaes.dev is typed into the app** and kept in its data folder. It was never in a repository.
 
 ## Set up another PC

@@ -24,9 +24,26 @@ fn get(url: &str, most: u64) -> Result<Vec<u8>, String> {
 /// What the page needs of each, without the ones that are only icons.
 fn read_list() -> Result<Vec<Value>, String> {
     let all: Vec<Value> = serde_json::from_slice(&get(&place("SCRIPTORIUM_FONT_LIST", LIST), MAX_FONT)?).map_err(|error| error.to_string())?;
-    let mut fonts: Vec<Value> = all.iter().filter(|font| font["type"] != "icons" && font["id"].as_str().is_some_and(safe_id)).map(|font| json!({ "id": font["id"], "name": font["family"], "kind": font["category"], "weights": font["weights"], "styles": font["styles"], "subset": font["defSubset"], "license": font["license"] })).collect();
+    Ok(for_the_page(&all))
+}
+
+/// The library says `icons` in the category. Its `type` is where a font is from: `google` or `other`.
+fn for_the_page(all: &[Value]) -> Vec<Value> {
+    let is_icons = |font: &Value| font["category"] == "icons" || font["type"] == "icons";
+    let mut fonts: Vec<Value> = all.iter().filter(|font| !is_icons(font) && font["id"].as_str().is_some_and(safe_id)).map(|font| json!({
+        "id": font["id"], "name": font["family"], "kind": font["category"], "weights": font["weights"], "styles": font["styles"],
+        "subset": letters(font), "license": font["license"], "variable": font["variable"] == true,
+        "from": if font["type"] == "google" { "google" } else { "other" },
+    })).collect();
     fonts.sort_by_key(|font| font["name"].as_str().unwrap_or("").to_lowercase());
-    Ok(fonts)
+    fonts
+}
+
+/// Every file has the letters of one script. A font made for Korean has ours in a file of their
+/// own, and with the usual one the words would be shown in some other font.
+fn letters(font: &Value) -> Value {
+    let has_latin = font["subsets"].as_array().is_some_and(|all| all.iter().any(|one| one == "latin"));
+    if has_latin { "latin".into() } else { font["defSubset"].clone() }
 }
 
 /// It becomes part of a file name and of an address.
@@ -156,6 +173,23 @@ mod tests {
         }).collect();
         std::fs::remove_dir_all(&folder).unwrap();
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    #[test]
+    fn the_page_gets_letters_and_where_they_are_from_but_no_icons() {
+        let all = json!([
+            { "id": "z-korean", "family": "Z Korean", "subsets": ["korean", "latin"], "defSubset": "korean", "category": "sans-serif", "type": "google", "variable": true },
+            { "id": "khmer", "family": "khmer", "subsets": ["khmer"], "defSubset": "khmer", "category": "display", "type": "other", "variable": false },
+            { "id": "bare", "family": "Bare", "defSubset": "latin", "category": "serif" },
+            { "id": "signs", "family": "Signs", "defSubset": "latin", "category": "icons", "type": "google" },
+            { "id": "../up", "family": "Up", "defSubset": "latin", "category": "serif", "type": "google" },
+        ]);
+        let fonts = for_the_page(all.as_array().unwrap());
+        let of = |key: &str| fonts.iter().map(|font| font[key].clone()).collect::<Vec<_>>();
+        assert_eq!(of("id"), ["bare", "khmer", "z-korean"]);
+        assert_eq!(of("subset"), ["latin", "khmer", "latin"]);
+        assert_eq!(of("from"), ["other", "other", "google"]);
+        assert_eq!(of("variable"), [false, false, true]);
     }
 
     #[test]

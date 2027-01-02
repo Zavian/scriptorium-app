@@ -18,6 +18,9 @@
  * removes one; the fourteen in between are left alone. Rebuilding them all
  * would restart every font sample's fade-in and close any open dropdown.
  *
+ * COLUMNS. With `columns` the items stand next to each other, as cards. A line of
+ * them is then what has a height, and every index still counts items.
+ *
  * It knows nothing about fonts. `renderRow` is the caller's; this file only
  * does geometry.
  */
@@ -32,11 +35,13 @@ const BACK = 1;
  * @param {HTMLElement} options.container Gets `position:relative` and its own scrolling.
  * @param {(item: *, index: number) => HTMLElement} options.renderRow
  * @param {(item: *, index: number) => number} [options.rowHeight] Defaults to 32px.
- * @param {number} [options.overscan] Rows built beyond each edge of the viewport.
+ * @param {() => number} [options.columns] How many stand next to each other. Asked again when the
+ *   container changes size. The items of one line have the height of its first.
+ * @param {number} [options.overscan] Lines built beyond each edge of the viewport.
  * @param {(items: Array) => void} [options.onNear] Told on every move what is on screen and near it,
  *   the most wanted first: what is seen, then where the list is going, then where it came from.
  */
-export function createVirtualList({ container, renderRow, rowHeight = () => 32, overscan = DEFAULT_OVERSCAN, onNear = null }) {
+export function createVirtualList({ container, renderRow, rowHeight = () => 32, columns = () => 1, overscan = DEFAULT_OVERSCAN, onNear = null }) {
   const spacer = document.createElement('div');
   spacer.className = 'vlist-spacer';
   spacer.style.position = 'relative';
@@ -45,7 +50,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
   container.replaceChildren(spacer);
 
   let rows = [];
-  /** offsets[i] is the top of row i; offsets[rows.length] is the total height. */
+  let perLine = 1;
+  /** offsets[i] is the top of line i; the last one is the total height. */
   let offsets = [0];
   /** index -> the element currently mounted for it. */
   const mounted = new Map();
@@ -55,18 +61,21 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
   let down = true;
 
   function measure() {
-    offsets = new Array(rows.length + 1);
-    offsets[0] = 0;
-    for (let index = 0; index < rows.length; index += 1) {
-      offsets[index + 1] = offsets[index] + Math.max(1, rowHeight(rows[index], index));
+    perLine = Math.max(1, columns());
+    offsets = [0];
+    for (let index = 0; index < rows.length; index += perLine) {
+      offsets.push(offsets.at(-1) + Math.max(1, rowHeight(rows[index], index)));
     }
-    spacer.style.height = `${offsets[rows.length]}px`;
+    spacer.style.height = `${offsets.at(-1)}px`;
   }
 
-  /** Last index whose top is <= y. Binary search over the prefix sums. */
-  function indexAtOffset(y) {
+  const lineOf = (index) => Math.floor(index / perLine);
+  const lastOf = (line) => Math.min(rows.length, (line + 1) * perLine) - 1;
+
+  /** Last line whose top is <= y. Binary search over the prefix sums. */
+  function lineAtOffset(y) {
     let low = 0;
-    let high = rows.length - 1;
+    let high = offsets.length - 2;
     let best = 0;
     while (low <= high) {
       const mid = (low + high) >> 1;
@@ -84,8 +93,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
     if (rows.length === 0) return { first: 0, last: -1 };
     const top = container.scrollTop;
     const height = container.clientHeight || 1;
-    const first = Math.max(0, indexAtOffset(top) - overscan);
-    const last = Math.min(rows.length - 1, indexAtOffset(top + height) + overscan);
+    const first = Math.max(0, lineAtOffset(top) - overscan) * perLine;
+    const last = lastOf(lineAtOffset(top + height) + overscan);
     return { first, last };
   }
 
@@ -94,8 +103,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
     const top = container.scrollTop;
     if (top !== lastTop) down = top > lastTop;
     lastTop = top;
-    const first = indexAtOffset(top);
-    const last = Math.min(rows.length - 1, indexAtOffset(top + (container.clientHeight || 1)));
+    const first = lineAtOffset(top) * perLine;
+    const last = lastOf(lineAtOffset(top + (container.clientHeight || 1)));
     const screen = last - first + 1;
     const below = rows.slice(last + 1, last + 1 + screen * (down ? AHEAD : BACK));
     const above = rows.slice(Math.max(0, first - screen * (down ? BACK : AHEAD)), first).reverse();
@@ -104,11 +113,13 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
 
   function mount(index) {
     const element = renderRow(rows[index], index);
+    const line = lineOf(index);
+    const column = index % perLine;
     element.style.position = 'absolute';
-    element.style.top = `${offsets[index]}px`;
-    element.style.left = '0';
-    element.style.right = '0';
-    element.style.height = `${offsets[index + 1] - offsets[index]}px`;
+    element.style.top = `${offsets[line]}px`;
+    element.style.left = `${(column / perLine) * 100}%`;
+    element.style.right = `${((perLine - 1 - column) / perLine) * 100}%`;
+    element.style.height = `${offsets[line + 1] - offsets[line]}px`;
     element.dataset.index = String(index);
     spacer.append(element);
     mounted.set(index, element);
@@ -138,16 +149,28 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
   }
 
   container.addEventListener('scroll', requestPaint, { passive: true });
-  const resizeObserver = new ResizeObserver(requestPaint);
+  const resizeObserver = new ResizeObserver(() => {
+    if (Math.max(1, columns()) === perLine) return requestPaint();
+    // Another number next to each other: what was at the top stays there.
+    const top = lineAtOffset(container.scrollTop) * perLine;
+    unmount();
+    measure();
+    container.scrollTop = offsets[lineOf(top)] ?? 0;
+    paint();
+  });
   resizeObserver.observe(container);
+
+  function unmount() {
+    for (const element of mounted.values()) element.remove();
+    mounted.clear();
+    lastRange = { first: -1, last: -1 };
+  }
 
   return {
     /** Replaces the contents. Every mounted row is discarded: indices moved. */
     setRows(nextRows) {
       rows = nextRows;
-      for (const element of mounted.values()) element.remove();
-      mounted.clear();
-      lastRange = { first: -1, last: -1 };
+      unmount();
       measure();
       paint();
     },
@@ -180,8 +203,8 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
      */
     scrollToIndex(index, { align = 'nearest' } = {}) {
       if (index < 0 || index >= rows.length) return;
-      const top = offsets[index];
-      const bottom = offsets[index + 1];
+      const top = offsets[lineOf(index)];
+      const bottom = offsets[lineOf(index) + 1];
       const viewTop = container.scrollTop;
       const viewBottom = viewTop + container.clientHeight;
 
@@ -204,6 +227,11 @@ export function createVirtualList({ container, renderRow, rowHeight = () => 32, 
 
     get length() {
       return rows.length;
+    },
+
+    /** How many stand next to each other now. */
+    get columns() {
+      return perLine;
     },
 
     /** For tests: which rows actually exist in the DOM right now. */
